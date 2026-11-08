@@ -7,6 +7,7 @@ import {
 import { WINE_TYPES } from "@/app/types/cellar";
 import { StarRating } from "./StarRating";
 import { PhotoUpload } from "./PhotoUpload";
+import { ExamTastingDetails } from "./ExamTastingDetails";
 import { saveDraft, loadDraft, clearDraft } from "@/app/lib/offline-store";
 
 export const COUNTRIES: { flag: string; name: string }[] = [
@@ -52,6 +53,7 @@ const makeEmptyForm = (): WineFormData => ({
   grapeVariety: "",
   wineType: "",
   price: "",
+  alcohol: "",
   url: "",
   useCoravin: false,
   goodValue: false,
@@ -109,6 +111,7 @@ export function WineForm({ initial, onSubmit, onCancel }: WineFormProps) {
       grapeVariety: initial.grapeVariety,
       wineType: initial.wineType ?? "",
       price: initial.price ?? "",
+      alcohol: initial.alcohol ?? "",
       url: initial.url ?? "",
       useCoravin: initial.useCoravin,
       goodValue: initial.goodValue ?? false,
@@ -127,7 +130,8 @@ export function WineForm({ initial, onSubmit, onCancel }: WineFormProps) {
   useEffect(() => {
     const draft = loadDraft<WineFormData>(draftKey);
     if (!draft) return;
-    setForm(draft.data);
+    // 度数欄を追加する前に保存された下書きにも対応する
+    setForm({ ...draft.data, alcohol: draft.data.alcohol ?? "" });
     setRestoredAt(draft.savedAt);
   }, [draftKey]);
 
@@ -239,10 +243,21 @@ export function WineForm({ initial, onSubmit, onCancel }: WineFormProps) {
             onChange={(e) => set("grapeVariety", e.target.value)}
             placeholder={"例：ピノ・ノワール\n複数品種は改行で区切れます"} />
         </div>
-        <div>
-          <label className={labelCls}>価格</label>
-          <input className={inputCls} value={form.price}
-            onChange={(e) => set("price", e.target.value)} placeholder="例：¥3,500" />
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={labelCls}>価格</label>
+            <input className={inputCls} value={form.price}
+              onChange={(e) => set("price", e.target.value)} placeholder="例：¥3,500" />
+          </div>
+          <div>
+            <label className={labelCls}>アルコール度数</label>
+            <div className="relative">
+              <input type="number" inputMode="decimal" min={0} max={100} step={0.1}
+                className={`${inputCls} pr-9`} value={form.alcohol}
+                onChange={(e) => set("alcohol", e.target.value)} placeholder="例：13.5" />
+              <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm text-[#8E75B8]">%</span>
+            </div>
+          </div>
         </div>
         <div>
           <label className={labelCls}>URL</label>
@@ -309,6 +324,13 @@ export function WineForm({ initial, onSubmit, onCancel }: WineFormProps) {
               />
             ))}
           </div>
+        </div>
+
+        <div>
+          <ExamTastingDetails value={form.tastingNote.examTasting} wineType={form.wineType}
+            wine={{ name: form.name, producer: form.producer, vintage: form.vintage, country: form.country, region: form.region, grapeVariety: form.grapeVariety, date: form.tastingNote.date }}
+            reviews={form.tastingNote.examReviews} onReviewsChange={(value) => setNote("examReviews", value)}
+            onChange={(value) => setNote("examTasting", value)} />
         </div>
 
         <div>

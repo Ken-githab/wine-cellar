@@ -1,5 +1,7 @@
 import { EMPTY_DETAILED_RATINGS, Wine } from "@/app/types/wine";
 import { CellarWine } from "@/app/types/cellar";
+import { normalizeExamTasting } from "@/app/lib/exam-tasting";
+import { normalizeExamReviews } from "@/app/lib/exam-review";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function wineFromRow(row: any): Wine {
@@ -17,11 +19,14 @@ export function wineFromRow(row: any): Wine {
     grapeVariety: row.grape_variety ?? "",
     wineType: row.wine_type ?? "",
     price: row.price != null ? String(row.price) : "",
+    alcohol: row.alcohol != null ? String(Number(row.alcohol)) : "",
     url: row.url ?? "",
     useCoravin: row.use_coravin ?? false,
     goodValue: row.good_value ?? false,
     photos: Array.isArray(row.photos) ? row.photos : [],
     tastingNote: {
+      examTasting: normalizeExamTasting(tastingNote.examTasting),
+      examReviews: normalizeExamReviews(tastingNote.examReviews),
       rating: tastingNote.rating ?? 0,
       memo: tastingNote.memo ?? "",
       date: tastingNote.date ?? "",

@@ -1,4 +1,6 @@
 import { WineType } from "@/app/types/cellar";
+import type { ExamTasting } from "@/app/lib/exam-tasting";
+import type { ExamReviews } from "@/app/lib/exam-review";
 
 export type GrapeVariety =
   | "カベルネ・ソーヴィニヨン"
@@ -51,6 +53,8 @@ export const DETAILED_RATING_LABELS: Record<
 };
 
 export interface TastingNote {
+  examTasting?: ExamTasting;
+  examReviews?: ExamReviews;
   rating: number; // 0, 0.5, 1.0, ..., 5.0
   memo: string;
   date: string;
@@ -67,6 +71,7 @@ export interface Wine {
   grapeVariety: string;
   wineType: WineType;
   price: string;  // 例: "¥3,500" や "€25"
+  alcohol: string; // アルコール度数(%)。例: "13.5"。未入力は ""
   url: string;    // 購入先・参考URLなど
   useCoravin: boolean;
   goodValue: boolean;

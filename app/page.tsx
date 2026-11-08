@@ -17,6 +17,7 @@ import { Wine, WineFormData, EMPTY_DETAILED_RATINGS } from "@/app/types/wine";
 import { CellarWine, CellarFormData, WineType, WINE_TYPES } from "@/app/types/cellar";
 import { Toast } from "@/app/components/Toast";
 import { WineDetailModal } from "@/app/components/WineDetailModal";
+import { compareTastingDateDesc } from "@/app/lib/wine-sort";
 
 const CellarEnvironmentView = dynamic(
   () => import("@/app/components/CellarEnvironmentView").then((module) => module.CellarEnvironmentView),
@@ -29,7 +30,7 @@ const CellarEnvironmentView = dynamic(
   },
 );
 
-type SortKey = "createdAt" | "rating" | "vintage" | "price";
+type SortKey = "createdAt" | "tastingDate" | "rating" | "vintage" | "price";
 type CellarSortKey = "createdAt" | "drinkFrom" | "price" | "vintage" | "grapeVariety" | "country";
 type Tab = "cellar" | "log" | "event" | "environment";
 
@@ -45,6 +46,7 @@ function cellarToWine(c: CellarWine): Wine {
     grapeVariety: c.grapeVariety,
     wineType: c.wineType,
     price: c.price,
+    alcohol: "",
     url: c.url,
     useCoravin: false,
     goodValue: false,
@@ -156,6 +158,7 @@ export default function Home() {
     });
     return [...result].sort((a, b) => {
       if (sortKey === "createdAt") return b.createdAt.localeCompare(a.createdAt);
+      if (sortKey === "tastingDate") return compareTastingDateDesc(a, b);
       if (sortKey === "rating") return b.tastingNote.rating - a.tastingNote.rating;
       if (sortKey === "vintage") return (parseInt(String(b.vintage)) || 0) - (parseInt(String(a.vintage)) || 0);
       if (sortKey === "price") return parsePrice(b.price) - parsePrice(a.price);
@@ -193,7 +196,7 @@ export default function Home() {
             id: "", createdAt: "", updatedAt: "",
             name: String(d.name ?? ""), producer: String(d.producer ?? ""), vintage: String(d.vintage ?? ""),
             country: String(d.country ?? ""), region: String(d.region ?? ""), grapeVariety: String(d.grapeVariety ?? ""),
-            wineType: (d.wineType ?? "") as WineType, price: String(d.price ?? ""), url: String(d.url ?? ""),
+            wineType: (d.wineType ?? "") as WineType, price: String(d.price ?? ""), alcohol: String(d.alcohol ?? ""), url: String(d.url ?? ""),
             useCoravin: false, goodValue: !!d.goodValue,
             photos: Array.isArray(d.photos) ? d.photos.filter((x: unknown) => typeof x === "string").slice(0, 5) : [],
             tastingNote: {
@@ -224,7 +227,10 @@ export default function Home() {
         country: String(d.country ?? ""), region: String(d.region ?? ""), grapeVariety: String(d.grapeVariety ?? ""),
         price: String(d.price ?? ""), quantity: 1, wineType: (d.wineType ?? "") as WineType,
         purchaseSource: String(d.purchaseSource ?? ""), drinkFrom: String(d.drinkFrom ?? ""),
-        drinkUntil: String(d.drinkUntil ?? ""), photos: [], url: String(d.url ?? ""),
+        drinkUntil: String(d.drinkUntil ?? ""),
+        // bordeaux61連携: ショップ商品画像のURLをラベル写真として受け取る(logPrefillと同じ無害化)
+        photos: Array.isArray(d.photos) ? d.photos.filter((x: unknown) => typeof x === "string").slice(0, 5) : [],
+        url: String(d.url ?? ""),
       });
       setTab("cellar");
       setShowCellarAdd(true);
@@ -478,9 +484,11 @@ export default function Home() {
                 <select
                   className="w-full appearance-none bg-[#E8E2F4] text-[#634B99] rounded-2xl pl-3 pr-7 py-2 text-sm font-medium focus:outline-none"
                   value={sortKey}
+                  aria-label="記録の並び順"
                   onChange={(e) => setSortKey(e.target.value as SortKey)}
                 >
                   <option value="createdAt">登録順</option>
+                  <option value="tastingDate">飲んだ日順</option>
                   <option value="rating">評価順</option>
                   <option value="vintage">ビンテージ順</option>
                   <option value="price">価格順</option>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRequestUser, unauthorized } from "@/app/lib/api-auth";
 import { getSql } from "@/app/lib/db";
 import { wineFromRow } from "@/app/lib/wine-mappers";
+import { parseAlcohol } from "@/app/lib/wine-alcohol";
 
 function generateId() {
   return `wine-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -38,12 +39,12 @@ export async function POST(request: NextRequest) {
       tx`
         insert into wines (
           id, user_id, name, producer, vintage, country, region, grape_variety, wine_type,
-          price, url, use_coravin, good_value, photos, tasting_note, created_at, updated_at
+          price, alcohol, url, use_coravin, good_value, photos, tasting_note, created_at, updated_at
         )
         values (
           ${id}, ${user.id}, ${data.name ?? ""}, ${data.producer ?? ""}, ${data.vintage || null},
           ${data.country ?? ""}, ${data.region ?? ""}, ${data.grapeVariety ?? ""}, ${data.wineType || null},
-          ${data.price || null}, ${data.url || null}, ${Boolean(data.useCoravin)},
+          ${data.price || null}, ${parseAlcohol(data.alcohol)}, ${data.url || null}, ${Boolean(data.useCoravin)},
           ${Boolean(data.goodValue)}, ${JSON.stringify(data.photos ?? [])}::jsonb,
           ${JSON.stringify(data.tastingNote ?? {})}::jsonb, ${now}, ${now}
         )

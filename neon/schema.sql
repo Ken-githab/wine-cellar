@@ -37,6 +37,8 @@ create table if not exists wines (
   grape_variety text not null default '',
   wine_type text,
   price text,
+  alcohol numeric(4,1)
+    constraint wines_alcohol_check check (alcohol is null or (alcohol >= 0 and alcohol <= 100)),
   url text,
   use_coravin boolean not null default false,
   good_value boolean not null default false,

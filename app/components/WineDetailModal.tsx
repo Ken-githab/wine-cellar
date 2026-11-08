@@ -6,6 +6,9 @@ import { WINE_TYPE_BADGE } from "@/app/types/cellar";
 import { splitGrapeVarieties } from "@/app/lib/grape-variety";
 import { StarRating } from "./StarRating";
 import { COUNTRIES } from "./WineForm";
+import { ExamTastingDetails } from "./ExamTastingDetails";
+import { hasExamAnswers, normalizeExamTasting } from "@/app/lib/exam-tasting";
+import { normalizeExamReviews } from "@/app/lib/exam-review";
 
 function getFlag(name: string) {
   return COUNTRIES.find((c) => c.name === name)?.flag ?? "";
@@ -72,6 +75,7 @@ export function WineDetailModal({ wine, onEdit, onDelete, onClose }: Props) {
   const grapeVarieties = splitGrapeVarieties(wine.grapeVariety ?? "");
   const dr = { ...EMPTY_DETAILED_RATINGS, ...(wine.tastingNote.detailedRatings ?? {}) };
   const hasDr = Object.values(dr).some((v) => v > 0);
+  const hasExam = hasExamAnswers(normalizeExamTasting(wine.tastingNote.examTasting)) || !!normalizeExamReviews(wine.tastingNote.examReviews);
 
   const resetViewerTransform = useCallback(() => {
     viewerScaleRef.current = MIN_VIEWER_SCALE;
@@ -333,6 +337,7 @@ export function WineDetailModal({ wine, onEdit, onDelete, onClose }: Props) {
               )}
               {wine.region && <InfoItem label="産地・地域" value={wine.region} />}
               {wine.price && <InfoItem label="価格" value={formatPrice(wine.price)} />}
+              {wine.alcohol && <InfoItem label="アルコール度数" value={`${wine.alcohol}%`} />}
             </div>
 
             {/* 品種 */}
@@ -359,7 +364,7 @@ export function WineDetailModal({ wine, onEdit, onDelete, onClose }: Props) {
             )}
 
             {/* テイスティングノート */}
-            {(wine.tastingNote.rating > 0 || wine.tastingNote.memo || hasDr) && (
+            {(wine.tastingNote.rating > 0 || wine.tastingNote.memo || hasDr || hasExam) && (
               <div className="border-t border-[#E8E2F4] pt-5 space-y-4">
                 <h3 className="font-semibold text-[#1E0F38]">テイスティングノート</h3>
                 {wine.tastingNote.rating > 0 && (
@@ -389,6 +394,11 @@ export function WineDetailModal({ wine, onEdit, onDelete, onClose }: Props) {
                       );
                     })}
                   </div>
+                )}
+                {hasExam && (
+                  <ExamTastingDetails value={wine.tastingNote.examTasting} wineType={wine.wineType}
+                    wine={{ name: wine.name, producer: wine.producer, vintage: wine.vintage, country: wine.country, region: wine.region, grapeVariety: wine.grapeVariety, date: wine.tastingNote.date }}
+                    reviews={wine.tastingNote.examReviews} />
                 )}
                 {wine.tastingNote.memo && (
                   <p className="text-sm text-[#1E0F38] leading-relaxed whitespace-pre-wrap">{wine.tastingNote.memo}</p>

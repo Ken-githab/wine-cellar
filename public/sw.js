@@ -1,4 +1,14 @@
-const CACHE_NAME = "wine-cellar-v2";
+const CACHE_NAME = "wine-cellar-v3";
+// キャッシュの無限肥大を防ぐエントリ数上限（超過分は古いものから削除）
+const MAX_ENTRIES = 150;
+
+const trimCache = async (cache) => {
+  const keys = await cache.keys();
+  if (keys.length <= MAX_ENTRIES) return;
+  await Promise.all(
+    keys.slice(0, keys.length - MAX_ENTRIES).map((k) => cache.delete(k))
+  );
+};
 
 // Next.js static assets to cache aggressively
 const isStaticAsset = (url) =>
@@ -43,7 +53,9 @@ self.addEventListener("fetch", (event) => {
         cache.match(event.request).then((cached) => {
           if (cached) return cached;
           return fetch(event.request).then((res) => {
-            cache.put(event.request, res.clone());
+            cache
+              .put(event.request, res.clone())
+              .then(() => trimCache(cache));
             return res;
           });
         })
@@ -61,7 +73,11 @@ self.addEventListener("fetch", (event) => {
           ) {
             // clone() must be called before the response body is consumed
             const clone = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            caches
+              .open(CACHE_NAME)
+              .then((cache) =>
+                cache.put(event.request, clone).then(() => trimCache(cache))
+              );
           }
           return res;
         })

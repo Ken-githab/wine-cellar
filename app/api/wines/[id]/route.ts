@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRequestUser, unauthorized } from "@/app/lib/api-auth";
 import { getSql } from "@/app/lib/db";
 import { wineFromRow } from "@/app/lib/wine-mappers";
+import { parseAlcohol } from "@/app/lib/wine-alcohol";
 import { deletePhotosIfUnreferenced } from "@/app/lib/photo-cleanup";
 
 interface Params {
@@ -31,6 +32,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
         grape_variety = ${data.grapeVariety ?? ""},
         wine_type = ${data.wineType || null},
         price = ${data.price || null},
+        alcohol = ${parseAlcohol(data.alcohol)},
         url = ${data.url || null},
         use_coravin = ${Boolean(data.useCoravin)},
         good_value = ${Boolean(data.goodValue)},
