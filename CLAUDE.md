@@ -53,3 +53,12 @@ interface Wine {
   updatedAt: string;
 }
 ```
+
+### セッション
+
+- `app/lib/session.ts` の自前HMACトークン（`wine_session` Cookie、httpOnly）
+- 有効期限は**1年**（`MAX_AGE_SECONDS`）。2026-11-28に30日から変更
+- `middleware.ts` がアクセスのたびにトークンを発行し直すので、**使い続けているかぎり期限は切れない**（ローリングセッション）
+  - トークンに `exp` を埋めているため、Cookieの期限だけでなくトークン自体を作り直す必要がある
+  - `createHmac` を使うので `runtime: "nodejs"`
+  - `/api/auth/*` は matcher から除外。除外しないと logout のCookie削除を打ち消してしまう
