@@ -2,7 +2,8 @@ import { createHmac, timingSafeEqual } from "crypto";
 import type { AppUser } from "@/app/types/auth";
 
 export const SESSION_COOKIE = "wine_session";
-const MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+// 1年。本人しか使わない個人用アプリなので、打ち直す回数を最小にする（2026-11-28に30日から変更）
+const MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
 interface SessionPayload extends AppUser {
   exp: number;
