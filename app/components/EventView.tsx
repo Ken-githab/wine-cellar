@@ -97,6 +97,15 @@ export function EventView({ user, onToast }: Props) {
           )}
         </div>
 
+        <div className="bg-white border-2 border-[#E8E2F4] rounded-2xl px-4 py-2.5 text-xs space-y-1">
+          <p className="text-[#8A7CA8]">
+            {formatEventDate(detail.eventDate)}{detail.venue && `　${detail.venue}`}
+          </p>
+          {detail.note && (
+            <p className="font-medium text-[#1E0F38] whitespace-pre-line">{detail.note}</p>
+          )}
+        </div>
+
         <div className="flex items-center justify-between gap-3 bg-[#F3EDFF] rounded-2xl px-4 py-3">
           <p className="text-xs text-[#4B2E83]">
             記録済み <b className="text-sm">{recorded}</b> / {detail.wines.length}
@@ -239,7 +248,7 @@ export function EventView({ user, onToast }: Props) {
         >
           <p className="text-xs text-[#8A7CA8]">{formatEventDate(e.eventDate)}{e.venue && `　${e.venue}`}</p>
           <h3 className="text-sm font-bold text-[#1E0F38] mt-1 whitespace-pre-line break-words leading-snug">{e.title}</h3>
-          <p className="text-xs text-[#8A7CA8] mt-2">{e.wineCount}種</p>
+          <p className="text-xs text-[#8A7CA8] mt-2 whitespace-pre-line">{e.note || `${e.wineCount}種`}</p>
         </button>
       ))}
       </>
