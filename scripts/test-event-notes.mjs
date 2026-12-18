@@ -195,4 +195,6 @@ test("EventWineCard に外観・香り・味わいチェックと保存状態バ
   assert.match(html, /外観・香り・味わいチェック/);
   assert.match(html, /2項目を選択済み/);
   assert.match(html, /端末保存済み/);
+  assert.match(html, /aria-label="甘みの評価"/);
+  assert.doesNotMatch(html, /type="range"/);
 });

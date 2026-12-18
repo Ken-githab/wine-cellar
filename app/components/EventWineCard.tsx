@@ -1,12 +1,13 @@
 "use client";
 
-import { EVENT_AXES } from "@/app/types/event";
+import { DETAILED_RATING_LABELS, type DetailedRatings } from "@/app/types/wine";
 import type { EventWine, EventNote, EventNoteByMember, EventNoteInput } from "@/app/types/event";
 import type { WineSaveStatus } from "@/app/hooks/useEvents";
 import { hasEventNoteContent } from "@/app/lib/event-notes";
 import { ExamTastingDetails } from "./ExamTastingDetails";
 
 const RATINGS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+const DETAIL_KEYS = Object.keys(DETAILED_RATING_LABELS) as (keyof DetailedRatings)[];
 
 interface Props {
   wine: EventWine;
@@ -108,29 +109,54 @@ export function EventWineCard({ wine, eventDate, myNote, otherNotes, showOthers,
           ))}
         </div>
 
-        <div className="space-y-1.5">
-          {EVENT_AXES.map((axis) => (
-            <div key={axis.key} className="flex items-center gap-2">
-              <label htmlFor={`${wine.id}-${axis.key}`} className="w-16 shrink-0 text-xs text-[#8A7CA8]">
-                {axis.label}
-              </label>
-              <input
-                id={`${wine.id}-${axis.key}`}
-                type="range"
-                min={0}
-                max={5}
-                step={1}
-                value={detailed[axis.key] ?? 0}
-                onChange={(e) =>
-                  commit({ detailed: { ...detailed, [axis.key]: Number(e.target.value) } }, false)
-                }
-                className="flex-1 accent-[#8E75B8]"
-              />
-              <span className="w-4 text-right text-xs tabular-nums text-[#4A3D63]">
-                {detailed[axis.key] || "-"}
-              </span>
-            </div>
-          ))}
+        <div>
+          <p className="text-xs font-semibold text-[#634B99] mb-1.5">詳細評価</p>
+          <div className="bg-[#FAF8FC] rounded-3xl px-3 py-3.5 sm:p-4 space-y-3.5">
+            {DETAIL_KEYS.map((key) => {
+              const { label, low, high } = DETAILED_RATING_LABELS[key];
+              const value = detailed[key] ?? 0;
+              return (
+                <div key={key} className="flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm text-[#634B99] font-medium w-[62px] sm:w-[70px] shrink-0 whitespace-nowrap">
+                    {label}
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                    <span className="text-[11px] sm:text-xs text-[#CABFE3] w-9 text-right shrink-0 whitespace-nowrap">
+                      {low}
+                    </span>
+                    <div
+                      role="group"
+                      aria-label={`${label}の評価`}
+                      className="flex gap-1 flex-1 justify-center"
+                    >
+                      {[1, 2, 3, 4, 5].map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          aria-label={`${label} ${v}`}
+                          aria-pressed={value === v}
+                          onClick={() =>
+                            commit({ detailed: { ...detailed, [key]: value === v ? 0 : v } }, true)
+                          }
+                          className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 transition active:scale-95 ${
+                            v <= value
+                              ? "bg-[#8E75B8] border-[#8E75B8]"
+                              : "bg-white border-[#E8E2F4] hover:border-[#8E75B8]"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className="text-[11px] sm:text-xs text-[#CABFE3] w-7 shrink-0 whitespace-nowrap">
+                      {high}
+                    </span>
+                  </div>
+                  <span className="text-xs text-[#8E75B8] font-semibold w-4 text-center shrink-0 tabular-nums">
+                    {value > 0 ? value : ""}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         <ExamTastingDetails
