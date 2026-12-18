@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import type { EventWineHit } from "@/app/types/event";
 import { formatEventDate } from "@/app/lib/event-date";
+import { hasEventNoteContent } from "@/app/lib/event-notes";
 
 const TYPES = [
   { value: "", label: "すべて" },
@@ -58,7 +59,7 @@ export function EventSearch({ wines, onOpenEvent }: Props) {
     const needle = q.trim().toLowerCase();
     const result = wines.filter((w) => {
       if (minRating > 0 && (w.rating ?? 0) < minRating) return false;
-      if (ratedOnly && w.rating === null) return false;
+      if (ratedOnly && !hasEventNoteContent(w)) return false;
       if (type && w.wineType !== type) return false;
       if (eventId && w.eventId !== eventId) return false;
       if (!needle) return true;

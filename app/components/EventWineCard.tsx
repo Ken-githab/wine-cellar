@@ -1,40 +1,47 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
 import { EVENT_AXES } from "@/app/types/event";
-import type { EventWine, EventNote, EventNoteByMember } from "@/app/types/event";
+import type { EventWine, EventNote, EventNoteByMember, EventNoteInput } from "@/app/types/event";
+import type { WineSaveStatus } from "@/app/hooks/useEvents";
+import { hasEventNoteContent } from "@/app/lib/event-notes";
+import { ExamTastingDetails } from "./ExamTastingDetails";
 
 const RATINGS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 
 interface Props {
   wine: EventWine;
+  eventDate: string;
   myNote: EventNote | undefined;
   otherNotes: EventNoteByMember[];
   showOthers: boolean;
-  onSave: (note: { eventWineId: string; rating: number | null; detailed: Record<string, number>; memo: string }) => void;
+  saveStatus?: WineSaveStatus;
+  onSave: (note: EventNoteInput, options?: { immediate?: boolean }) => void;
 }
 
-export function EventWineCard({ wine, myNote, otherNotes, showOthers, onSave }: Props) {
-  const [rating, setRating] = useState<number | null>(myNote?.rating ?? null);
-  const [detailed, setDetailed] = useState<Record<string, number>>(myNote?.detailed ?? {});
-  const [memo, setMemo] = useState(myNote?.memo ?? "");
-  const first = useRef(true);
+export function EventWineCard({ wine, eventDate, myNote, otherNotes, showOthers, saveStatus, onSave }: Props) {
+  const rating = myNote?.rating ?? null;
+  const detailed = myNote?.detailed ?? {};
+  const memo = myNote?.memo ?? "";
+  const examTasting = myNote?.examTasting;
+  const examReviews = myNote?.examReviews;
 
-  // 入力が止まってから保存する(1文字ごとに通信しない)
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    const timer = setTimeout(() => {
-      onSave({ eventWineId: wine.id, rating, detailed, memo });
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [rating, detailed, memo, wine.id, onSave]);
+  const commit = (patch: Partial<EventNoteInput>, immediate: boolean) => {
+    onSave(
+      {
+        eventWineId: wine.id,
+        rating: patch.rating !== undefined ? patch.rating : rating,
+        detailed: patch.detailed !== undefined ? patch.detailed : detailed,
+        memo: patch.memo !== undefined ? patch.memo : memo,
+        examTasting: patch.examTasting !== undefined ? patch.examTasting : examTasting,
+        examReviews: patch.examReviews !== undefined ? patch.examReviews : examReviews,
+      },
+      { immediate }
+    );
+  };
 
   const guide = wine.guide ?? {};
   const exam = Array.isArray(guide.exam) ? guide.exam : [];
-  const recorded = rating !== null || memo !== "" || Object.keys(detailed).length > 0;
+  const recorded = hasEventNoteContent({ rating, detailed, memo, examTasting, examReviews });
 
   return (
     <article className="bg-white border-2 border-[#E8E2F4] rounded-3xl overflow-hidden">
@@ -51,7 +58,15 @@ export function EventWineCard({ wine, myNote, otherNotes, showOthers, onSave }: 
             {[wine.region, wine.grapeVariety.split("\n")[0], wine.price].filter(Boolean).join(" ／ ")}
           </p>
         </div>
-        {recorded && <span className="shrink-0 text-[#2E7D54] text-xs font-bold">記録済み</span>}
+        {saveStatus === "unsent" ? (
+          <span className="shrink-0 text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 text-[11px] font-bold">
+            端末保存済み
+          </span>
+        ) : saveStatus === "saving" ? (
+          <span className="shrink-0 text-[#634B99] text-xs font-semibold">保存中…</span>
+        ) : recorded ? (
+          <span className="shrink-0 text-[#2E7D54] text-xs font-bold">保存済み</span>
+        ) : null}
       </header>
 
       {(guide.headline || guide.body) && (
@@ -80,7 +95,7 @@ export function EventWineCard({ wine, myNote, otherNotes, showOthers, onSave }: 
             <button
               key={r}
               type="button"
-              onClick={() => setRating(rating === r ? null : r)}
+              onClick={() => commit({ rating: rating === r ? null : r }, true)}
               aria-pressed={rating === r}
               className={`px-3 py-2 rounded-xl text-xs font-bold border-2 transition-colors ${
                 rating === r
@@ -107,7 +122,7 @@ export function EventWineCard({ wine, myNote, otherNotes, showOthers, onSave }: 
                 step={1}
                 value={detailed[axis.key] ?? 0}
                 onChange={(e) =>
-                  setDetailed((d) => ({ ...d, [axis.key]: Number(e.target.value) }))
+                  commit({ detailed: { ...detailed, [axis.key]: Number(e.target.value) } }, false)
                 }
                 className="flex-1 accent-[#8E75B8]"
               />
@@ -118,9 +133,29 @@ export function EventWineCard({ wine, myNote, otherNotes, showOthers, onSave }: 
           ))}
         </div>
 
+        <ExamTastingDetails
+          value={examTasting}
+          wineType={wine.wineType}
+          wine={{
+            name: wine.name,
+            producer: wine.producer,
+            vintage: wine.vintage,
+            country: wine.country,
+            region: wine.region,
+            grapeVariety: wine.grapeVariety,
+            date: eventDate,
+          }}
+          reviews={examReviews}
+          onChange={(next) => commit({ examTasting: next }, true)}
+          onReviewsChange={(next) => commit({ examReviews: next }, true)}
+          title="外観・香り・味わいチェック"
+          emptySubtitle="テイスティングしながら味や香りをチェック（自動保存）"
+          autoSave
+        />
+
         <textarea
           value={memo}
-          onChange={(e) => setMemo(e.target.value)}
+          onChange={(e) => commit({ memo: e.target.value }, false)}
           rows={2}
           placeholder="香り・印象をひとこと"
           className="w-full bg-white border-2 border-[#E8E2F4] rounded-2xl px-4 py-3 text-sm text-[#1E0F38] placeholder:text-[#CABFE3] focus:outline-none focus:border-[#8E75B8] resize-none"

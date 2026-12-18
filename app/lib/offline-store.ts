@@ -56,6 +56,23 @@ export function clearDraft(formKey: string): void {
   }
 }
 
+export function listDraftKeys(prefix: string): string[] {
+  if (typeof window === "undefined") return [];
+  const fullPrefix = DRAFT_PREFIX + prefix;
+  const keys: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(fullPrefix)) {
+        keys.push(key.slice(DRAFT_PREFIX.length));
+      }
+    }
+  } catch {
+    return [];
+  }
+  return keys;
+}
+
 // --- 送信キュー ---
 
 export function loadOutbox(): OutboxItem[] {

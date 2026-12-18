@@ -126,7 +126,7 @@ function ReferenceEditor({ value, onChange }: { value: ExamReview; onChange: (va
   </div>;
 }
 
-export function ExamReviewPanel({ context, review, onChange }: { context: ReviewContext; review?: ExamReview; onChange?: (review: ExamReview) => void }) {
+export function ExamReviewPanel({ context, review, onChange, autoSave = false }: { context: ReviewContext; review?: ExamReview; onChange?: (review: ExamReview) => void; autoSave?: boolean }) {
   const [mode, setMode] = useState<"view" | "import" | "edit">("view");
   const [raw, setRaw] = useState("");
   const [draft, setDraft] = useState<ExamReview>();
@@ -150,7 +150,7 @@ export function ExamReviewPanel({ context, review, onChange }: { context: Review
       // 取込のプレビュー中に解答を変更した場合も誤った紐付けを防ぐ。
       if (mode === "import" && !sameContext(validated.context, context)) throw new Error("プレビュー後に解答が変わりました。相談文からやり直してください。");
       onChange(validated); setMode("view"); setDraft(undefined); setRaw(""); setError("");
-      setNotice("比較に反映しました。画面下の「登録する／更新する」で記録を保存してください。");
+      setNotice(autoSave ? "比較に反映し、自動保存しました。" : "比較に反映しました。画面下の「登録する／更新する」で記録を保存してください。");
     } catch (e) { fail(e); }
   }
   return <div className="min-w-0 space-y-4">
@@ -185,7 +185,7 @@ export function ExamReviewPanel({ context, review, onChange }: { context: Review
       {!sameContext(draft.context, context) && <p className="rounded-xl bg-orange-50 p-3 text-sm text-orange-900">保存済みの「自分の解答」を基準に編集しています。最新の解答で採点し直す場合は、キャンセル後に「現在の解答で比較し直す」を使ってください。</p>}
       <ReferenceEditor value={draft} onChange={setDraft} />
     </>}
-    {mode !== "view" && <><p className="text-xs text-[#634B99]">用紙やタブを切り替える前に「反映」を押してください。最後に記録全体の「登録する／更新する」で保存します。</p><div className="flex flex-wrap gap-2">
+    {mode !== "view" && <><p className="text-xs text-[#634B99]">{autoSave ? "用紙やタブを切り替える前に「反映」を押してください（反映すると自動で保存されます）。" : "用紙やタブを切り替える前に「反映」を押してください。最後に記録全体の「登録する／更新する」で保存します。"}</p><div className="flex flex-wrap gap-2">
       <button type="button" disabled={!draft} className={`${button} bg-[#634B99] text-white disabled:opacity-50`} onClick={apply}>{review ? "参考解答を置き換えて反映" : "この参考解答を反映"}</button>
       <button type="button" className={button} onClick={() => { setMode("view"); setDraft(undefined); setError(""); }}>キャンセル</button>
     </div></>}

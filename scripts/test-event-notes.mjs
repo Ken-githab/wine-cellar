@@ -1,0 +1,198 @@
+// 本番DBには接続しない。node --test scripts/test-event-notes.mjs
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { runInThisContext } from "node:vm";
+import test from "node:test";
+import ts from "typescript";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(import.meta.url);
+
+function loader(mocks = {}) {
+  const cache = new Map();
+  function load(path) {
+    if (cache.has(path)) return cache.get(path);
+    const output = ts.transpileModule(readFileSync(path, "utf8"), {
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.ReactJSX,
+        esModuleInterop: true,
+      },
+      fileName: path,
+    }).outputText;
+    const mod = { exports: {} };
+    cache.set(path, mod.exports);
+    const localRequire = (name) => {
+      if (Object.hasOwn(mocks, name)) return mocks[name];
+      if (!name.startsWith("@/") && !name.startsWith(".")) return require(name);
+      const base = name.startsWith("@/") ? resolve(root, name.slice(2)) : resolve(dirname(path), name);
+      return load([base, `${base}.ts`, `${base}.tsx`].find((p) => existsSync(p)));
+    };
+    runInThisContext(`(function(require,module,exports){${output}\n})`, { filename: path })(
+      localRequire,
+      mod,
+      mod.exports
+    );
+    return mod.exports;
+  }
+  return (file) => load(resolve(root, file));
+}
+
+const load = loader();
+const {
+  normalizeEventNoteInput,
+  hasEventNoteContent,
+  upsertQueuedNote,
+  acknowledgeQueuedNote,
+  mergeEventNotesWithQueue,
+  normalizeQueuedNotes,
+} = load("app/lib/event-notes.ts");
+const { emptyExamTasting, toggleExamAnswer } = load("app/lib/exam-tasting.ts");
+const { EventWineCard } = load("app/components/EventWineCard.tsx");
+
+const redExam = toggleExamAnswer(
+  toggleExamAnswer(emptyExamTasting("red"), "red", "fruit", 4), // カシス
+  "red",
+  "tannin",
+  6 // シルキーな
+);
+
+test("ワイン会の記録に外観・香り・味わいチェック（examTasting）が正規化・保持される", () => {
+  const normalized = normalizeEventNoteInput({
+    eventWineId: "ew-eno1998-1",
+    rating: "4.5",
+    detailed: { acidity: 4, tannin: 4 },
+    memo: "杉とカシス",
+    examTasting: JSON.stringify(redExam),
+  });
+  assert.equal(normalized.rating, 4.5);
+  assert.deepEqual(normalized.detailed, { acidity: 4, tannin: 4 });
+  assert.equal(normalized.memo, "杉とカシス");
+  assert.deepEqual(normalized.examTasting?.sheets.red.fruit, [4]);
+  assert.deepEqual(normalized.examTasting?.sheets.red.tannin, [6]);
+});
+
+test("星やメモが空でも味・香りチェックだけあれば記録済みと判定される", () => {
+  assert.equal(hasEventNoteContent({ rating: null, detailed: {}, memo: "" }), false);
+  assert.equal(hasEventNoteContent({ rating: null, detailed: { acidity: 0 }, memo: "" }), false);
+  assert.equal(hasEventNoteContent({ rating: null, detailed: { acidity: 3 }, memo: "" }), true);
+  assert.equal(hasEventNoteContent({ rating: null, detailed: {}, memo: "", examTasting: redExam }), true);
+});
+
+test("Write-Ahead Queue: 送信中に新しい編集が入っても、古い送信成功で最新編集が消されない", () => {
+  const step1 = upsertQueuedNote([], {
+    eventWineId: "ew-eno1998-1",
+    rating: 4,
+    detailed: {},
+    memo: "あ",
+  }, "2026-12-20T10:00:00.000Z");
+  assert.equal(step1.entry.revision, 1);
+
+  // rev=1 送信中にユーザーがさらに編集 → rev=2 が積まれる
+  const step2 = upsertQueuedNote(step1.queue, {
+    eventWineId: "ew-eno1998-1",
+    rating: 4.5,
+    detailed: { tannin: 4 },
+    memo: "あいう",
+    examTasting: redExam,
+  }, "2026-12-20T10:00:01.000Z");
+  assert.equal(step2.entry.revision, 2);
+  assert.equal(step2.queue.length, 1);
+
+  // rev=1 の古いレスポンスが後から成功しても、rev=2 はキューから消えない！
+  const afterOldAck = acknowledgeQueuedNote(step2.queue, "ew-eno1998-1", 1);
+  assert.equal(afterOldAck.length, 1);
+  assert.equal(afterOldAck[0].memo, "あいう");
+  assert.equal(afterOldAck[0].revision, 2);
+
+  // rev=2 が成功して初めてキューから消える
+  const afterLatestAck = acknowledgeQueuedNote(afterOldAck, "ew-eno1998-1", 2);
+  assert.equal(afterLatestAck.length, 0);
+});
+
+test("再起動時のサーバー取得で未送信ローカル記録が古いサーバー値に上書きされない", () => {
+  const serverNotes = [
+    {
+      eventWineId: "ew-eno1998-1",
+      rating: 4,
+      detailed: {},
+      memo: "古いメモ",
+      updatedAt: "2026-12-20T10:00:00.000Z",
+    },
+    {
+      eventWineId: "ew-eno1998-2",
+      rating: 4.5,
+      detailed: {},
+      memo: "サーバー保存済み",
+      updatedAt: "2026-12-20T10:01:00.000Z",
+    },
+  ];
+  const { queue } = upsertQueuedNote([], {
+    eventWineId: "ew-eno1998-1",
+    rating: 5,
+    detailed: { finish: 5 },
+    memo: "再起動直前の最新メモ",
+    examTasting: redExam,
+  }, "2026-12-20T10:05:00.000Z");
+
+  const merged = mergeEventNotesWithQueue(serverNotes, queue);
+  const w1 = merged.find((n) => n.eventWineId === "ew-eno1998-1");
+  const w2 = merged.find((n) => n.eventWineId === "ew-eno1998-2");
+  assert.equal(w1.rating, 5);
+  assert.equal(w1.memo, "再起動直前の最新メモ");
+  assert.deepEqual(w1.examTasting?.sheets.red.fruit, [4]);
+  assert.equal(w2.memo, "サーバー保存済み");
+});
+
+test("旧フォーマット（revision なし）の未送信キューも安全に復元できる", () => {
+  const restored = normalizeQueuedNotes([
+    { eventWineId: "ew-old-1", rating: 3.5, detailed: { body: 4 }, memo: "旧キュー" },
+  ]);
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0].revision, 1);
+  assert.equal(restored[0].memo, "旧キュー");
+});
+
+test("EventWineCard に外観・香り・味わいチェックと保存状態バッジが描画される", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(EventWineCard, {
+      wine: {
+        id: "ew-eno1998-1",
+        position: 1,
+        name: "シャトー・ラフィット・ロスチャイルド 1998",
+        producer: "シャトー・ラフィット・ロスチャイルド",
+        vintage: "1998",
+        country: "フランス",
+        region: "ボルドー／ポイヤック",
+        grapeVariety: "カベルネ・ソーヴィニヨン\nメルロ",
+        wineType: "red",
+        price: "¥330,000",
+        url: "",
+        photoUrl: "",
+        guide: { headline: "見出し", body: "解説", exam: ["ポイント"] },
+      },
+      eventDate: "2026-12-20",
+      myNote: {
+        eventWineId: "ew-eno1998-1",
+        rating: 5,
+        detailed: {},
+        memo: "",
+        examTasting: redExam,
+        updatedAt: "2026-12-20T10:00:00.000Z",
+      },
+      otherNotes: [],
+      showOthers: false,
+      saveStatus: "unsent",
+      onSave: () => {},
+    })
+  );
+  assert.match(html, /外観・香り・味わいチェック/);
+  assert.match(html, /2項目を選択済み/);
+  assert.match(html, /端末保存済み/);
+});

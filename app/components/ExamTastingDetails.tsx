@@ -14,12 +14,25 @@ interface Props {
   wine?: ReviewWine;
   reviews?: ExamReviews;
   onReviewsChange?: (value: ExamReviews) => void;
+  title?: string;
+  emptySubtitle?: string;
+  autoSave?: boolean;
 }
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#634B99]";
 
 // onChangeのない閲覧画面では回答だけを表示。評価やワインの実情報には触れない。
-export function ExamTastingDetails({ value, wineType, onChange, wine, reviews, onReviewsChange }: Props) {
+export function ExamTastingDetails({
+  value,
+  wineType,
+  onChange,
+  wine,
+  reviews,
+  onReviewsChange,
+  title = "試験対策テイスティング",
+  emptySubtitle = "任意・いつもの評価とは別に記録",
+  autoSave = false,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"answers" | "review">("answers");
   const panelId = useId();
@@ -34,8 +47,8 @@ export function ExamTastingDetails({ value, wineType, onChange, wine, reviews, o
     <section className="min-w-0 rounded-2xl border border-[#E8E2F4] bg-white p-4 text-[#1E0F38]">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h4 className="text-sm font-semibold">試験対策テイスティング</h4>
-          <p className="mt-1 text-xs text-[#634B99]">{total ? `${total}項目を選択済み` : "任意・いつもの評価とは別に記録"}</p>
+          <h4 className="text-sm font-semibold">{title}</h4>
+          <p className="mt-1 text-xs text-[#634B99]">{total ? `${total}項目を選択済み` : emptySubtitle}</p>
         </div>
         <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
           className={`min-h-11 shrink-0 rounded-xl bg-[#E8E2F4] px-4 text-sm font-semibold text-[#634B99] ${focus}`}>
@@ -62,6 +75,7 @@ export function ExamTastingDetails({ value, wineType, onChange, wine, reviews, o
               </button>)}
             </div>}
             {mode === "review" && wine ? <ExamReviewPanel key={sheet} context={reviewContext(wine, sheet, answers)} review={savedReviews?.[sheet]}
+              autoSave={autoSave}
               onChange={onReviewsChange ? (review) => onReviewsChange({ ...savedReviews, [sheet]: review }) : undefined} /> : <>
             <p className="text-xs leading-relaxed text-[#634B99]">
               添付の選択用紙に準拠（収穫年も原紙どおり）。試験の選択数制限はありません。
@@ -108,7 +122,13 @@ export function ExamTastingDetails({ value, wineType, onChange, wine, reviews, o
               );
             })}
             </>}
-            {onChange && <p className="text-xs text-[#634B99]">回答は画面下の「登録する／更新する」で、記録と一緒に保存されます。</p>}
+            {onChange && (
+              <p className="text-xs text-[#634B99]">
+                {autoSave
+                  ? "選択すると自動で保存されます（オフラインでも端末に保存され、再起動しても消えません）。"
+                  : "回答は画面下の「登録する／更新する」で、記録と一緒に保存されます。"}
+              </p>
+            )}
           </div>
         )}
       </div>

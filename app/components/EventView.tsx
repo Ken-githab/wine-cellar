@@ -7,6 +7,7 @@ import { EventCompare } from "./EventCompare";
 import { EventSearch } from "./EventSearch";
 import type { AppUser } from "@/app/types/auth";
 import { formatEventDate } from "@/app/lib/event-date";
+import { hasEventNoteContent } from "@/app/lib/event-notes";
 
 interface Props {
   user: AppUser | null;
@@ -14,12 +15,12 @@ interface Props {
 }
 
 export function EventView({ user, onToast }: Props) {
-  const { events, isLoaded, refresh } = useEvents(user);
+  const { events, isLoaded, totalUnsent, refresh, flushAll } = useEvents(user);
   const { wines: allWines, refresh: refreshWines } = useEventWines(user);
   const [openId, setOpenId] = useState<string | null>(null);
   const [listMode, setListMode] = useState<"events" | "search">("events");
   const [mode, setMode] = useState<"record" | "compare">("record");
-  const { detail, isLoaded: detailLoaded, unsent, saveNote, flushNotes, renameEvent } = useEventDetail(openId);
+  const { detail, isLoaded: detailLoaded, unsent, wineStatuses, saveNote, flushNotes, renameEvent } = useEventDetail(openId, user?.id);
   const [renaming, setRenaming] = useState<string | null>(null);
 
   if (!user) {
@@ -31,13 +32,20 @@ export function EventView({ user, onToast }: Props) {
   }
 
   if (openId && detail) {
-    const recorded = detail.myNotes.filter((n) => n.rating !== null || n.memo).length;
+    const recorded = detail.myNotes.filter((n) => hasEventNoteContent(n)).length;
     return (
       <div className="space-y-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => { setOpenId(null); setMode("record"); }}
+            onClick={() => {
+              void flushNotes(detail.id).then(() => {
+                void refresh();
+                void refreshWines();
+              });
+              setOpenId(null);
+              setMode("record");
+            }}
             className="text-sm text-[#634B99] font-semibold"
           >
             ← 一覧
@@ -141,9 +149,11 @@ export function EventView({ user, onToast }: Props) {
               <EventWineCard
                 key={wine.id}
                 wine={wine}
+                eventDate={detail.eventDate}
                 myNote={detail.myNotes.find((n) => n.eventWineId === wine.id)}
                 otherNotes={detail.otherNotes.filter((n) => n.eventWineId === wine.id)}
                 showOthers={false}
+                saveStatus={wineStatuses[wine.id]}
                 onSave={saveNote}
               />
             ))}
@@ -157,10 +167,29 @@ export function EventView({ user, onToast }: Props) {
     return <p className="text-sm text-[#8A7CA8] text-center py-12">読み込み中…</p>;
   }
 
-  const recordedCount = allWines.filter((w) => w.rating !== null).length;
+  const recordedCount = allWines.filter((w) => hasEventNoteContent(w)).length;
 
   return (
     <div className="space-y-4">
+      {totalUnsent > 0 && (
+        <div className="flex items-center justify-between gap-3 bg-amber-50 border-2 border-amber-200 rounded-2xl px-4 py-3">
+          <p className="text-xs text-amber-800">
+            💾 未送信のワイン会記録が{totalUnsent}件（端末に保存済み・消えません）
+          </p>
+          <button
+            type="button"
+            onClick={async () => {
+              const { sent } = await flushAll();
+              if (sent > 0) await refreshWines();
+              onToast(sent > 0 ? `${sent}件を送信しました` : "まだ通信できません", sent > 0 ? "success" : "error");
+            }}
+            className="text-xs font-bold underline text-amber-900 shrink-0"
+          >
+            今すぐ送信
+          </button>
+        </div>
+      )}
+
       {events.length > 0 && (
         <div className="flex rounded-xl bg-[#E8E2F4] p-1">
           {([

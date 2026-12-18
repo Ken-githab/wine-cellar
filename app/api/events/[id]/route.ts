@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRequestUser, unauthorized } from "@/app/lib/api-auth";
 import { getSql } from "@/app/lib/db";
 import { toIsoDate } from "@/app/lib/event-date";
+import { normalizeEventNoteInput } from "@/app/lib/event-notes";
 
 async function canAccess(sql: ReturnType<typeof getSql>, eventId: string, userId: string) {
   const rows = (await sql`
@@ -77,18 +78,26 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
         guide: (w.guide as Record<string, unknown>) ?? {},
       })),
       myNotes: myNotes.map((n) => ({
-        eventWineId: n.event_wine_id as string,
-        rating: n.rating === null ? null : Number(n.rating),
-        detailed: (n.detailed as Record<string, number>) ?? {},
-        memo: (n.memo as string) ?? "",
+        ...normalizeEventNoteInput({
+          eventWineId: n.event_wine_id as string,
+          rating: n.rating,
+          detailed: n.detailed,
+          memo: n.memo,
+          examTasting: n.exam_tasting,
+          examReviews: n.exam_reviews,
+        }),
         updatedAt: String(n.updated_at),
       })),
       otherNotes: otherNotes.map((n) => ({
-        eventWineId: n.event_wine_id as string,
+        ...normalizeEventNoteInput({
+          eventWineId: n.event_wine_id as string,
+          rating: n.rating,
+          detailed: n.detailed,
+          memo: n.memo,
+          examTasting: n.exam_tasting,
+          examReviews: n.exam_reviews,
+        }),
         email: n.email as string,
-        rating: n.rating === null ? null : Number(n.rating),
-        detailed: (n.detailed as Record<string, number>) ?? {},
-        memo: (n.memo as string) ?? "",
       })),
     },
   });
@@ -115,13 +124,36 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
     return NextResponse.json({ error: "対象のワインが見つかりません。" }, { status: 400 });
   }
 
+  const normalized = normalizeEventNoteInput({
+    eventWineId,
+    rating: data.rating,
+    detailed: data.detailed,
+    memo: data.memo,
+    examTasting: data.examTasting,
+    examReviews: data.examReviews,
+  });
+
   await sql`
-    insert into tasting_event_notes (event_wine_id, user_id, rating, detailed, memo, updated_at)
-    values (${eventWineId}, ${user.id}, ${data.rating ?? null},
-            ${JSON.stringify(data.detailed ?? {})}, ${data.memo ?? ""}, now())
+    insert into tasting_event_notes (
+      event_wine_id, user_id, rating, detailed, memo, exam_tasting, exam_reviews, updated_at
+    )
+    values (
+      ${eventWineId},
+      ${user.id},
+      ${normalized.rating},
+      ${JSON.stringify(normalized.detailed)},
+      ${normalized.memo},
+      ${normalized.examTasting ? JSON.stringify(normalized.examTasting) : null},
+      ${normalized.examReviews ? JSON.stringify(normalized.examReviews) : null},
+      now()
+    )
     on conflict (event_wine_id, user_id) do update
-      set rating = excluded.rating, detailed = excluded.detailed,
-          memo = excluded.memo, updated_at = now()
+      set rating = excluded.rating,
+          detailed = excluded.detailed,
+          memo = excluded.memo,
+          exam_tasting = excluded.exam_tasting,
+          exam_reviews = excluded.exam_reviews,
+          updated_at = now()
   `;
   return NextResponse.json({ ok: true });
 }

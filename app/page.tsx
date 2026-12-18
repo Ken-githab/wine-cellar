@@ -12,6 +12,7 @@ import { CellarCard } from "@/app/components/CellarCard";
 import { CellarForm } from "@/app/components/CellarForm";
 import { Modal } from "@/app/components/Modal";
 import { EventView } from "@/app/components/EventView";
+import { flushAllEventNoteQueues } from "@/app/hooks/useEvents";
 import { requestPersistentStorage } from "@/app/lib/offline-store";
 import { Wine, WineFormData, EMPTY_DETAILED_RATINGS } from "@/app/types/wine";
 import { CellarWine, CellarFormData, WineType, WINE_TYPES } from "@/app/types/cellar";
@@ -81,6 +82,15 @@ export default function Home() {
 
   // iOSが空き容量確保のために保存データを消すのを防ぐ
   useEffect(() => { void requestPersistentStorage(); }, []);
+
+  // アプリ起動時・オンライン復帰時に、ワイン会タブを開かなくても未送信の評価を自動送信する
+  useEffect(() => {
+    if (!user) return;
+    void flushAllEventNoteQueues(user.id);
+    const onOnline = () => void flushAllEventNoteQueues(user.id);
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [user]);
 
   const [tab, setTab] = useState<Tab>("log");
   const [showAdd, setShowAdd] = useState(false);

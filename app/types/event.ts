@@ -1,3 +1,6 @@
+import type { ExamTasting } from "@/app/lib/exam-tasting";
+import type { ExamReviews } from "@/app/lib/exam-review";
+
 export interface EventWineGuide {
   headline?: string; // 一言での位置づけ
   body?: string; // 解説
@@ -21,22 +24,24 @@ export interface EventWine {
   guide: EventWineGuide;
 }
 
-/** その場の評価。参加者ごとに独立して保存される */
-export interface EventNote {
+/** 保存対象の評価ペイロード */
+export interface EventNoteInput {
   eventWineId: string;
   rating: number | null;
   detailed: Record<string, number>;
   memo: string;
+  examTasting?: ExamTasting;
+  examReviews?: ExamReviews;
+}
+
+/** その場の評価。参加者ごとに独立して保存される */
+export interface EventNote extends EventNoteInput {
   updatedAt: string;
 }
 
 /** 他の参加者の評価(見比べ用。読み取り専用) */
-export interface EventNoteByMember {
-  eventWineId: string;
+export interface EventNoteByMember extends EventNoteInput {
   email: string;
-  rating: number | null;
-  detailed: Record<string, number>;
-  memo: string;
 }
 
 export interface TastingEvent {
@@ -75,4 +80,6 @@ export interface EventWineHit extends EventWine {
   rating: number | null;
   detailed: Record<string, number>;
   memo: string;
+  examTasting?: ExamTasting;
+  examReviews?: ExamReviews;
 }
