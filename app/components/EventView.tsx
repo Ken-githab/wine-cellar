@@ -15,6 +15,8 @@ interface Props {
   onToast: (message: string, type: "success" | "error") => void;
 }
 
+const MEDALS = ["🥇", "🥈", "🥉"];
+
 export function EventRanking(props: Pick<EventDetail, "wines" | "myNotes">) {
   const ranking = personalRanking(props);
   if (!ranking.length) return null;
@@ -24,6 +26,9 @@ export function EventRanking(props: Pick<EventDetail, "wines" | "myNotes">) {
       <ol className="mt-2 space-y-1.5">
         {ranking.map(({ wine, rank }) => (
           <li key={wine.id} value={rank} className="flex items-baseline gap-2">
+            <span aria-hidden="true" className="w-5 shrink-0 self-start text-center text-lg leading-5">
+              {MEDALS[rank - 1]}
+            </span>
             <span className={`shrink-0 min-w-9 rounded-full px-2 py-0.5 text-center text-xs font-bold tabular-nums ${
               rank === 1 ? "bg-[#FBF3DE] text-[#7A5E10]" : "bg-[#F3EDFF] text-[#634B99]"
             }`}>

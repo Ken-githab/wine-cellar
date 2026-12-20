@@ -212,10 +212,10 @@ test("アカウントごとに本人の好み順で表示し、相手の順位�
   const first = notes([4, 1, 2, 5, 3], "");
   const second = notes([3, 1, 4, 5, 2], "13℃\n");
   const ranking = (myNotes, otherNotes) => renderRanking({ wines, myNotes, otherNotes }).replace(/<[^>]+>/g, "");
-  assert.equal(ranking(first, second), "私のランキング1位ムートン2位オー・ブリオン3位マルゴー4位ラフィット5位ラトゥール");
-  assert.equal(ranking(second, first), "私のランキング1位ムートン2位マルゴー3位ラフィット4位オー・ブリオン5位ラトゥール");
+  assert.equal(ranking(first, second), "私のランキング🥇1位ムートン🥈2位オー・ブリオン🥉3位マルゴー4位ラフィット5位ラトゥール");
+  assert.equal(ranking(second, first), "私のランキング🥇1位ムートン🥈2位マルゴー🥉3位ラフィット4位オー・ブリオン5位ラトゥール");
   assert.equal(ranking([{ eventWineId: "0", memo: "試飲①。これが一番？", rating: 5 }], first), "");
-  assert.equal(ranking([{ eventWineId: "2", memo: "好み３位" }], first), "私のランキング3位オー・ブリオン");
+  assert.equal(ranking([{ eventWineId: "2", memo: "好み３位" }], first), "私のランキング🥉3位オー・ブリオン");
 });
 
 test("相手のメモは順位だけを伏せ、試飲順や度数、感想はそのまま残す", () => {
