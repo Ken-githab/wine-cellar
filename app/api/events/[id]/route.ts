@@ -28,11 +28,13 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   }
 
   const events = (await sql`
-    select e.*,
+    select e.*, viewer.group_photo_url,
       (select coalesce(array_agg(u.email), '{}')
          from tasting_event_members m join app_users u on u.id = m.user_id
         where m.event_id = e.id) as member_emails
-    from tasting_events e where e.id = ${id}
+    from tasting_events e
+    left join tasting_event_members viewer on viewer.event_id = e.id and viewer.user_id = ${user.id}
+    where e.id = ${id}
   `) as Array<Record<string, unknown>>;
   const event = events[0];
 
@@ -58,6 +60,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     viewerId: user.id,
     event: {
       id: event.id as string,
+      groupPhotoUrl: event.group_photo_url ?? null,
       title: event.title as string,
       eventDate: toIsoDate(event.event_date),
       venue: (event.venue as string) ?? "",
@@ -208,6 +211,9 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
       join tasting_event_notes n on n.event_wine_id = w.id
       cross join lateral jsonb_array_elements_text(n.photos) p(url)
       where w.event_id = e.id
+      union
+      select m.group_photo_url from tasting_event_members m
+      where m.event_id = e.id and m.group_photo_url is not null
     ) as photos
   `) as Array<{ photos: string[] }>;
   if (!rows.length) {

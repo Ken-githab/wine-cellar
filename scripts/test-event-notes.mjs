@@ -229,7 +229,8 @@ test("相手のメモは順位だけを伏せ、試飲順や度数、感想は�
 test("同じ端末でアカウントを切り替えても本人のキャッシュと未送信順位だけを使う", () => {
   const note = (memo) => ({ eventWineId: "a", memo });
   const cached = (mine, other, id) => ({
-    id: "event", myNotes: [{ ...note(mine), photos: [photoUrl(id, "front")] }], otherNotes: [note(other)],
+    id: "event", groupPhotoUrl: photoUrl(id, "group"),
+    myNotes: [{ ...note(mine), photos: [photoUrl(id, "front")] }], otherNotes: [note(other)],
   });
   const drafts = {
     "event-detail:one:event": cached("好み1位", "好み2位 ／ 試飲②", "one"),
@@ -242,6 +243,7 @@ test("同じ端末でアカウントを切り替えても本人のキャッシ�
   })("app/hooks/useEvents.ts");
   for (const [id, memo] of [["one", "好み1位"], ["two", "好み3位"], ["one", "好み1位"]]) {
     const detail = readCachedDetail("event", id);
+    assert.equal(detail.groupPhotoUrl, photoUrl(id, "group"));
     assert.equal(detail.myNotes[0].memo, memo);
     assert.deepEqual(detail.myNotes[0].photos, [photoUrl(id, "front")]);
     assert.equal(detail.otherNotes[0].memo, "試飲②");
@@ -263,6 +265,10 @@ test("ワイン会詳細APIでは自分の順位・写真だけを返し、相�
       return notes.filter((n) => (n.user_id === values.at(-1)) === mine);
     }
     if (query.includes("select * from tasting_event_wines")) return [{ id: "a" }, { id: "b" }];
+    if (query.includes("viewer.group_photo_url")) {
+      assert.match(query, /viewer.event_id = e.id and viewer.user_id = \?/);
+      return [{ id: "tasting", owner_user_id: "one", group_photo_url: values[0] === "one" ? photoUrl("one", "group") : null }];
+    }
     return [{ id: "tasting", owner_user_id: "one" }];
   };
   const { GET } = loader({
@@ -273,6 +279,7 @@ test("ワイン会詳細APIでは自分の順位・写真だけを返し、相�
     const response = await GET({ user: { id: notes[mine].user_id } }, { params: Promise.resolve({ id: "tasting" }) });
     const { event, viewerId } = await response.json();
     assert.equal(viewerId, notes[mine].user_id);
+    assert.equal(event.groupPhotoUrl, mine === 0 ? photoUrl("one", "group") : null);
     assert.deepEqual(event.myNotes[0].photos, notes[mine].photos);
     assert.equal("photos" in event.otherNotes[0], false);
     assert.equal(event.myNotes[0].memo, notes[mine].memo);
@@ -346,4 +353,65 @@ test("写真APIは他人のURL、アカウント不一致、重複、6枚以上�
   conflict = true;
   assert.equal((await put([], five)).status, 409);
   assert.deepEqual(cleaned, [five[0]]);
+});
+
+test("集合写真は未登録のときだけ追加でき、登録後は全体を表示し拡大・差し替え・削除できる", () => {
+  const { EventGroupPhoto } = load("app/components/EventGroupPhoto.tsx");
+  const render = (url, editable = true) => renderToStaticMarkup(
+    React.createElement(EventGroupPhoto, { url, onSave: editable ? async () => {} : undefined })
+  );
+  const empty = render(null);
+  assert.match(empty, /ワインの集合写真を追加/);
+  assert.doesNotMatch(empty, /multiple|差し替え|削除/);
+  const photo = photoUrl("one", "group");
+  const saved = render(photo);
+  assert.ok(saved.includes(photo));
+  assert.match(saved, /object-contain/);
+  assert.match(saved, /集合写真を拡大/);
+  assert.match(saved, /差し替え/);
+  assert.match(saved, /削除/);
+  assert.doesNotMatch(saved, /集合写真を追加|multiple/);
+  assert.doesNotMatch(render(photo, false), /type="file"|差し替え|削除/);
+});
+
+test("集合写真の変更は本人の参加行だけ。競合やアカウント切替では以前の画像を削除しない", async () => {
+  const stored = new Map([["one", null], ["two", null]]);
+  const deleted = [];
+  const sql = async (parts, next, eventId, userId, previous) => {
+    const query = parts.join("?");
+    assert.match(query, /update tasting_event_members/);
+    assert.match(query, /event_id = \? and user_id = \?/);
+    assert.match(query, /group_photo_url is not distinct from/);
+    if (eventId !== "event" || stored.get(userId) !== previous) return [];
+    stored.set(userId, next);
+    return [{ group_photo_url: next }];
+  };
+  const { PATCH } = loader({
+    "@/app/lib/api-auth": { getRequestUser: (req) => req.user, unauthorized: () => new Response(null, { status: 401 }) },
+    "@/app/lib/db": { getSql: () => sql },
+    "@/app/lib/photo-cleanup": { deletePhotosIfUnreferenced: async (_, urls) => deleted.push(...urls) },
+  })("app/api/events/[id]/photos/route.ts");
+  const save = (userId, previous, groupPhotoUrl, viewerId = userId) => PATCH(
+    { user: userId ? { id: userId } : null, json: async () => ({ previous, groupPhotoUrl, viewerId }) },
+    { params: Promise.resolve({ id: "event" }) }
+  );
+  const first = photoUrl("one", "first");
+  const second = photoUrl("one", "second");
+  const other = photoUrl("two", "other");
+  assert.equal((await save(null, null, first)).status, 401);
+  assert.equal((await save("one", null, other)).status, 400);
+  assert.equal((await save("one", null, [first, second])).status, 400);
+  assert.equal((await save("one", null, first, "two")).status, 403);
+  assert.equal((await save("one", null, first)).status, 200);
+  assert.equal(stored.get("two"), null);
+  assert.equal((await save("two", null, other)).status, 200);
+  assert.equal((await save("one", null, second)).status, 409);
+  assert.deepEqual(deleted, []);
+  assert.equal((await save("one", first, second)).status, 200);
+  assert.equal((await save("one", first, null)).status, 409);
+  assert.equal(stored.get("one"), second);
+  assert.equal((await save("one", second, null)).status, 200);
+  assert.equal(stored.get("one"), null);
+  assert.equal(stored.get("two"), other);
+  assert.deepEqual(deleted, [first, second]);
 });

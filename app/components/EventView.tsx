@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useEvents, useEventDetail, useEventWines } from "@/app/hooks/useEvents";
 import { EventWineCard } from "./EventWineCard";
+import { EventGroupPhoto } from "./EventGroupPhoto";
 import { EventCompare } from "./EventCompare";
 import { EventSearch } from "./EventSearch";
 import type { EventDetail } from "@/app/types/event";
@@ -50,7 +51,10 @@ export function EventView({ user, onToast }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [listMode, setListMode] = useState<"events" | "search">("events");
   const [mode, setMode] = useState<"record" | "compare">("record");
-  const { detail, isLoaded: detailLoaded, unsent, wineStatuses, saveNote, savePhotos, flushNotes, renameEvent } = useEventDetail(openId, user?.id);
+  const {
+    detail, isLoaded: detailLoaded, unsent, wineStatuses, saveNote, savePhotos,
+    saveGroupPhoto, flushNotes, renameEvent,
+  } = useEventDetail(openId, user?.id);
   const [renaming, setRenaming] = useState<string | null>(null);
 
   if (!user) {
@@ -127,6 +131,7 @@ export function EventView({ user, onToast }: Props) {
           )}
         </div>
 
+        <EventGroupPhoto key={detail.id} url={detail.groupPhotoUrl ?? null} onSave={saveGroupPhoto} />
         <EventRanking wines={detail.wines} myNotes={detail.myNotes} />
 
         <div className="bg-white border-2 border-[#E8E2F4] rounded-2xl px-4 py-2.5 text-xs space-y-1">

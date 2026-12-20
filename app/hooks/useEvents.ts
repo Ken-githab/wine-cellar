@@ -501,6 +501,24 @@ export function useEventDetail(eventId: string | null, userId?: string) {
     });
   }, [eventId, userId]);
 
+  const saveGroupPhoto = useCallback(async (previous: string | null, groupPhotoUrl: string | null) => {
+    if (!eventId || !userId) throw new Error("ワイン会を開き直してください。");
+    const saved = await api<{ groupPhotoUrl: string | null }>(
+      `/api/events/${encodeURIComponent(eventId)}/photos`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ previous, groupPhotoUrl, viewerId: userId }),
+        keepalive: true,
+      }
+    );
+    setDetail((prev) => {
+      if (prev?.id !== eventId) return prev;
+      const next = { ...prev, groupPhotoUrl: saved.groupPhotoUrl };
+      saveDraft(detailKey(eventId, userId), next);
+      return next;
+    });
+  }, [eventId, userId]);
+
   /** ワイン会の名前を変える(主催者のみ)。画面と控えも即座に合わせる */
   const renameEvent = useCallback(
     async (title: string) => {
@@ -519,8 +537,10 @@ export function useEventDetail(eventId: string | null, userId?: string) {
     [eventId, userId]
   );
 
+  const photosReady = eventId && photosReadyFor === eventId;
   return {
     detail, isLoaded, unsent, wineStatuses, saveNote, flushNotes, renameEvent,
-    savePhotos: eventId && photosReadyFor === eventId ? savePhotos : undefined,
+    savePhotos: photosReady ? savePhotos : undefined,
+    saveGroupPhoto: photosReady ? saveGroupPhoto : undefined,
   };
 }

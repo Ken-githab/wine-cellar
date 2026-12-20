@@ -58,6 +58,7 @@ export interface TastingEvent {
 }
 
 export interface EventDetail extends TastingEvent {
+  groupPhotoUrl: string | null;
   wines: EventWine[];
   myNotes: EventNote[];
   otherNotes: EventNoteByMember[];

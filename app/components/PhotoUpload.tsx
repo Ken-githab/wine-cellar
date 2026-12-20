@@ -37,7 +37,7 @@ async function compressImage(file: File): Promise<Blob> {
   });
 }
 
-async function uploadPhoto(file: File): Promise<string> {
+export async function uploadPhoto(file: File): Promise<string> {
   const compressed = await compressImage(file);
   const response = await fetch("/api/photos", {
     method: "POST",
@@ -45,8 +45,10 @@ async function uploadPhoto(file: File): Promise<string> {
     body: compressed,
   });
   const json = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(json.error ?? "写真のアップロードに失敗しました");
-  return json.url as string;
+  if (!response.ok || typeof json.url !== "string" || !json.url) {
+    throw new Error(json.error ?? "写真のアップロードに失敗しました");
+  }
+  return json.url;
 }
 
 interface PhotoUploadProps {

@@ -25,6 +25,7 @@ export async function deletePhotosIfUnreferenced(sql: Sql, candidates: unknown) 
      where not exists (select 1 from wines where photos @> jsonb_build_array(candidate.url))
        and not exists (select 1 from cellar_wines where photos @> jsonb_build_array(candidate.url))
        and not exists (select 1 from tasting_event_notes where photos @> jsonb_build_array(candidate.url))
+       and not exists (select 1 from tasting_event_members where group_photo_url = candidate.url)
        and not exists (select 1 from tasting_event_wines where photo_url = candidate.url)
   ` as Array<{ url: string }>;
   const orphans = rows.map(({ url }) => url);
