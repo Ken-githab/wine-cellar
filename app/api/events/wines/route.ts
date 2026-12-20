@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
       w.id, w.position, w.name, w.producer, w.vintage, w.country, w.region,
       w.grape_variety, w.wine_type, w.price, w.url, w.photo_url,
       e.id as event_id, e.title as event_title, e.event_date, e.venue,
-      n.rating, n.detailed, n.memo, n.exam_tasting, n.exam_reviews
+      n.rating, n.detailed, n.memo, n.exam_tasting, n.exam_reviews, n.photos
     from tasting_event_wines w
       join tasting_events e on e.id = w.event_id
       left join tasting_event_notes n on n.event_wine_id = w.id and n.user_id = ${user.id}
@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
   `) as Array<Record<string, unknown>>;
 
   return NextResponse.json({
+    viewerId: user.id,
     wines: rows.map((r) => {
       const normalized = normalizeEventNoteInput({
         eventWineId: r.id as string,
@@ -48,6 +49,7 @@ export async function GET(request: NextRequest) {
         price: (r.price as string) ?? "",
         url: (r.url as string) ?? "",
         photoUrl: (r.photo_url as string) ?? "",
+        photos: r.photos ?? [],
         eventId: r.event_id as string,
         eventTitle: r.event_title as string,
         eventDate: toIsoDate(r.event_date),

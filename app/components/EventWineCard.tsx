@@ -5,6 +5,7 @@ import type { EventWine, EventNote, EventNoteByMember, EventNoteInput } from "@/
 import type { WineSaveStatus } from "@/app/hooks/useEvents";
 import { hasEventNoteContent } from "@/app/lib/event-notes";
 import { ExamTastingDetails } from "./ExamTastingDetails";
+import { PhotoUpload } from "./PhotoUpload";
 
 const RATINGS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 const DETAIL_KEYS = Object.keys(DETAILED_RATING_LABELS) as (keyof DetailedRatings)[];
@@ -17,9 +18,11 @@ interface Props {
   showOthers: boolean;
   saveStatus?: WineSaveStatus;
   onSave: (note: EventNoteInput, options?: { immediate?: boolean }) => void;
+  onSavePhotos?: (eventWineId: string, previous: string[], photos: string[]) => Promise<void>;
 }
 
-export function EventWineCard({ wine, eventDate, myNote, otherNotes, showOthers, saveStatus, onSave }: Props) {
+export function EventWineCard({ wine, eventDate, myNote, otherNotes, showOthers, saveStatus, onSave, onSavePhotos }: Props) {
+  const photos = myNote?.photos ?? [];
   const rating = myNote?.rating ?? null;
   const detailed = myNote?.detailed ?? {};
   const memo = myNote?.memo ?? "";
@@ -42,7 +45,7 @@ export function EventWineCard({ wine, eventDate, myNote, otherNotes, showOthers,
 
   const guide = wine.guide ?? {};
   const exam = Array.isArray(guide.exam) ? guide.exam : [];
-  const recorded = hasEventNoteContent({ rating, detailed, memo, examTasting, examReviews });
+  const recorded = hasEventNoteContent(myNote);
 
   return (
     <article className="bg-white border-2 border-[#E8E2F4] rounded-3xl overflow-hidden">
@@ -69,6 +72,22 @@ export function EventWineCard({ wine, eventDate, myNote, otherNotes, showOthers,
           <span className="shrink-0 text-[#2E7D54] text-xs font-bold">保存済み</span>
         ) : null}
       </header>
+
+      <div className="px-4 pb-3" role="group" aria-label={`${wine.name}の写真`}>
+        <p className="mb-1.5 text-xs font-semibold text-[#634B99]">自分の写真（最大5枚）</p>
+        <PhotoUpload
+          photos={photos}
+          onChange={(next) => onSavePhotos?.(wine.id, photos, next)}
+          readOnly={!onSavePhotos}
+          previewTitle={wine.name}
+        />
+        {onSavePhotos && photos.length > 0 && (
+          <p className="mt-1 text-xs text-[#634B99]">タップで拡大{photos.length > 1 && "・長押しで並べ替え"}</p>
+        )}
+        {!onSavePhotos && (
+          <p className="mt-1 text-xs text-[#634B99]">写真の編集にはオンラインでワイン会を開いてください。</p>
+        )}
+      </div>
 
       {(guide.headline || guide.body) && (
         <div className="px-4 pb-3">

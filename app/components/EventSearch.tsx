@@ -156,6 +156,10 @@ export function EventSearch({ wines, onOpenEvent }: Props) {
         {hits.map((w) => (
           <article key={w.id} className="bg-white border-2 border-[#E8E2F4] rounded-2xl p-4">
             <div className="flex items-start gap-3">
+              {w.photos?.[0] && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={w.photos[0]} alt={w.name} className="h-14 w-14 shrink-0 rounded-lg object-cover" loading="lazy" />
+              )}
               <div className="min-w-0 flex-1">
                 <h3 className="text-sm font-bold text-[#1E0F38] leading-snug">
                   {w.producer && !w.name.startsWith(w.producer) ? `${w.producer} / ` : ""}

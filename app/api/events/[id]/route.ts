@@ -3,6 +3,7 @@ import { getRequestUser, unauthorized } from "@/app/lib/api-auth";
 import { getSql } from "@/app/lib/db";
 import { toIsoDate } from "@/app/lib/event-date";
 import { normalizeEventNoteInput, sharedEventMemo } from "@/app/lib/event-notes";
+import { deletePhotosIfUnreferenced } from "@/app/lib/photo-cleanup";
 
 async function canAccess(sql: ReturnType<typeof getSql>, eventId: string, userId: string) {
   const rows = (await sql`
@@ -46,13 +47,15 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   `) as Array<Record<string, unknown>>;
 
   const otherNotes = (await sql`
-    select n.*, u.email from tasting_event_notes n
+    select n.event_wine_id, n.rating, n.detailed, n.memo, n.exam_tasting, n.exam_reviews, u.email
+      from tasting_event_notes n
       join tasting_event_wines w on w.id = n.event_wine_id
       join app_users u on u.id = n.user_id
      where w.event_id = ${id} and n.user_id <> ${user.id}
   `) as Array<Record<string, unknown>>;
 
   return NextResponse.json({
+    viewerId: user.id,
     event: {
       id: event.id as string,
       title: event.title as string,
@@ -78,6 +81,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
         guide: (w.guide as Record<string, unknown>) ?? {},
       })),
       myNotes: myNotes.map((n) => ({
+        photos: n.photos ?? [],
         ...normalizeEventNoteInput({
           eventWineId: n.event_wine_id as string,
           rating: n.rating,
@@ -198,10 +202,19 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
   const sql = getSql();
   const rows = (await sql`
-    delete from tasting_events where id = ${id} and owner_user_id = ${user.id} returning id
-  `) as unknown[];
+    delete from tasting_events e where e.id = ${id} and e.owner_user_id = ${user.id}
+    returning array(
+      select distinct p.url from tasting_event_wines w
+      join tasting_event_notes n on n.event_wine_id = w.id
+      cross join lateral jsonb_array_elements_text(n.photos) p(url)
+      where w.event_id = e.id
+    ) as photos
+  `) as Array<{ photos: string[] }>;
   if (!rows.length) {
     return NextResponse.json({ error: "主催者のみ削除できます。" }, { status: 403 });
   }
+  await deletePhotosIfUnreferenced(sql, rows[0].photos).catch(() => {
+    console.warn("ワイン会の写真の削除確認に失敗しました");
+  });
   return NextResponse.json({ ok: true });
 }

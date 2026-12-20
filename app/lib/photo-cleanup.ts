@@ -18,16 +18,16 @@ export async function deletePhotosIfUnreferenced(sql: Sql, candidates: unknown) 
     .filter((p): p is string => typeof p === "string" && isBlobUrl(p));
   if (urls.length === 0) return;
 
-  const orphans: string[] = [];
-  for (const url of urls) {
-    const contains = JSON.stringify([url]);
-    const rows = await sql`
-      select
-        (select count(*) from wines where photos @> ${contains}::jsonb) +
-        (select count(*) from cellar_wines where photos @> ${contains}::jsonb) as refs
-    ` as Array<{ refs: string | number }>;
-    if (Number(rows[0]?.refs ?? 0) === 0) orphans.push(url);
-  }
+  // ワイン会を丸ごと削除した場合も、全候補の参照先を1回の問い合わせで確認する。
+  const rows = await sql`
+    select distinct candidate.url
+      from jsonb_array_elements_text(${JSON.stringify(urls)}::jsonb) candidate(url)
+     where not exists (select 1 from wines where photos @> jsonb_build_array(candidate.url))
+       and not exists (select 1 from cellar_wines where photos @> jsonb_build_array(candidate.url))
+       and not exists (select 1 from tasting_event_notes where photos @> jsonb_build_array(candidate.url))
+       and not exists (select 1 from tasting_event_wines where photo_url = candidate.url)
+  ` as Array<{ url: string }>;
+  const orphans = rows.map(({ url }) => url);
   if (orphans.length === 0) return;
 
   try {

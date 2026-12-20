@@ -36,6 +36,8 @@ export interface EventNoteInput {
 
 /** その場の評価。参加者ごとに独立して保存される */
 export interface EventNote extends EventNoteInput {
+  // 写真は評価と別に保存する。未送信の評価に古い写真を含めない。
+  photos?: string[];
   updatedAt: string;
 }
 
@@ -73,6 +75,7 @@ export const EVENT_AXES = [
 
 /** 全ワイン会を横断した検索結果の1件(自分の評価つき) */
 export interface EventWineHit extends EventWine {
+  photos?: string[];
   eventId: string;
   eventTitle: string;
   eventDate: string;

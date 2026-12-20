@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Modal } from "./Modal";
 
 const MAX_PHOTOS = 5;
 const MAX_DIMENSION = 1200;
@@ -28,7 +29,10 @@ async function compressImage(file: File): Promise<Blob> {
         JPEG_QUALITY
       );
     };
-    img.onerror = reject;
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("画像を読み込めませんでした"));
+    };
     img.src = url;
   });
 }
@@ -47,10 +51,12 @@ async function uploadPhoto(file: File): Promise<string> {
 
 interface PhotoUploadProps {
   photos: string[];
-  onChange: (photos: string[]) => void;
+  onChange: (photos: string[]) => void | Promise<void>;
+  readOnly?: boolean;
+  previewTitle?: string;
 }
 
-export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
+export function PhotoUpload({ photos, onChange, readOnly = false, previewTitle }: PhotoUploadProps) {
   const addInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const replaceIndexRef = useRef<number>(-1);
@@ -58,6 +64,25 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
   const [uploadingCount, setUploadingCount] = useState(0);
   const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const busy = uploadingCount > 0 || replacingIndex !== null || saving;
+
+  const changePhotos = async (next: string[]) => {
+    setUploadError(null);
+    try {
+      const result = onChange(next);
+      if (result) {
+        setSaving(true);
+        await result;
+      }
+    } catch (err) {
+      setUploadError(err instanceof Error && !(err instanceof TypeError)
+        ? err.message : "写真を保存できませんでした。通信状況を確認してください。");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   // Drag state
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -73,7 +98,7 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
 
   // ---- Add photos ----
   const handleFiles = async (files: FileList | null) => {
-    if (!files) return;
+    if (!files || busy || readOnly) return;
     const remaining = MAX_PHOTOS - photos.length;
     const toProcess = Array.from(files).slice(0, remaining);
     if (toProcess.length === 0) return;
@@ -81,7 +106,7 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
     setUploadingCount(toProcess.length);
     try {
       const urls = await Promise.all(toProcess.map(uploadPhoto));
-      onChange([...photos, ...urls]);
+      await changePhotos([...photos, ...urls]);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "写真のアップロードに失敗しました");
     } finally {
@@ -91,7 +116,7 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
 
   // ---- Replace photo ----
   const handleReplace = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || busy || readOnly) return;
     const idx = replaceIndexRef.current;
     if (idx < 0) return;
     setUploadError(null);
@@ -100,7 +125,7 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
       const url = await uploadPhoto(files[0]);
       const updated = [...photos];
       updated[idx] = url;
-      onChange(updated);
+      await changePhotos(updated);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "写真のアップロードに失敗しました");
     } finally {
@@ -116,7 +141,7 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
 
   // ---- Remove photo ----
   const remove = (idx: number) => {
-    onChange(photos.filter((_, i) => i !== idx));
+    void changePhotos(photos.filter((_, i) => i !== idx));
   };
 
   // ---- Drag helpers ----
@@ -148,7 +173,7 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
   };
 
   const handlePointerDown = (idx: number, e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragActiveRef.current) return;
+    if (dragActiveRef.current || busy || readOnly) return;
     const el = e.currentTarget;
     const rect = el.getBoundingClientRect();
     const pointerId = e.pointerId;
@@ -203,7 +228,7 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
       const updated = [...photos];
       const [moved] = updated.splice(dragIndex, 1);
       updated.splice(dropIndex, 0, moved);
-      onChange(updated);
+      void changePhotos(updated);
     }
     endDrag();
   };
@@ -215,7 +240,7 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
 
   return (
     <div>
-      <div className="grid grid-cols-5 gap-2">
+      <div className={`grid gap-2 ${previewTitle ? "grid-cols-3 min-[400px]:grid-cols-5" : "grid-cols-5"}`} aria-busy={busy}>
         {photos.map((src, i) => {
           const isSource = dragIndex === i;
           const isTarget = dropIndex === i && dragIndex !== null && dragIndex !== i;
@@ -235,7 +260,12 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
               onContextMenu={(e) => e.preventDefault()}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt={`写真${i + 1}`} className="w-full h-full object-cover pointer-events-none" />
+              <img src={src} alt={`写真${i + 1}`} className="w-full h-full object-cover pointer-events-none" loading="lazy" />
+              {previewTitle && (
+                <button type="button" aria-label={`写真${i + 1}を拡大`}
+                  className="absolute inset-0 w-full h-full focus-visible:ring-2 focus-visible:ring-inset"
+                  onClick={() => setPreview(src)} />
+              )}
 
               {/* 差し替え中スピナー */}
               {replacingIndex === i && (
@@ -245,12 +275,13 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
               )}
 
               {/* 操作ボタン — 常時表示（タッチデバイス対応） */}
-              {dragIndex === null && replacingIndex !== i && (
-                <div className="absolute inset-0 flex items-start justify-between p-1">
+              {!readOnly && dragIndex === null && !busy && (
+                <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-0.5"
+                  onPointerDown={(event) => event.stopPropagation()}>
                   <button
                     type="button"
                     onClick={() => startReplace(i)}
-                    className="w-6 h-6 rounded-full bg-black/50 text-white flex items-center justify-center"
+                    className="pointer-events-auto w-6 h-6 rounded-full bg-black/50 text-white flex items-center justify-center"
                     aria-label="差し替え"
                   >
                     <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -261,7 +292,7 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
                   <button
                     type="button"
                     onClick={() => remove(i)}
-                    className="w-6 h-6 rounded-full bg-black/50 text-white text-sm font-bold flex items-center justify-center leading-none"
+                    className="pointer-events-auto w-6 h-6 rounded-full bg-black/50 text-white text-sm font-bold flex items-center justify-center leading-none"
                     aria-label="削除"
                   >
                     ×
@@ -278,10 +309,11 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
             <div className="w-5 h-5 border-2 border-[#E8E2F4] border-t-[#634B99] rounded-full animate-spin" />
           </div>
         ))}
-        {photos.length + uploadingCount < MAX_PHOTOS && (
+        {!readOnly && photos.length + uploadingCount < MAX_PHOTOS && (
           <button
             type="button"
-            disabled={uploadingCount > 0}
+            aria-label={`写真を追加（${photos.length}/${MAX_PHOTOS}枚）`}
+            disabled={busy}
             onClick={() => addInputRef.current?.click()}
             className="aspect-square rounded-lg border-2 border-dashed border-gray-300 flex flex-col items-center justify-center gap-1 text-gray-400 hover:border-gray-400 hover:text-gray-500 transition disabled:opacity-50"
           >
@@ -294,8 +326,14 @@ export function PhotoUpload({ photos, onChange }: PhotoUploadProps) {
         )}
       </div>
 
-      {uploadError && (
-        <p className="mt-2 text-xs text-red-600">{uploadError}</p>
+      {saving && <p role="status" className="mt-1 text-xs text-[#634B99]">写真を保存中…</p>}
+      {uploadError && <p role="alert" className="mt-2 text-xs text-red-600">{uploadError}</p>}
+      {preview && previewTitle && createPortal(
+        <Modal title={previewTitle} onClose={() => setPreview(null)}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={preview} alt={previewTitle} className="mx-auto max-h-[72vh] object-contain" />
+        </Modal>,
+        document.body
       )}
 
       {/* Drag ghost — Portal で body 直下に描画 */}

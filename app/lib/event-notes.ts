@@ -74,8 +74,9 @@ export function normalizeEventNoteInput(raw: {
   };
 }
 
-export function hasEventNoteContent(note: Partial<EventNoteInput> | undefined): boolean {
+export function hasEventNoteContent(note: Partial<EventNote> | undefined): boolean {
   if (!note) return false;
+  if (note.photos?.length) return true;
   if (note.rating !== null && note.rating !== undefined) return true;
   if (typeof note.memo === "string" && note.memo.length > 0) return true;
   if (note.detailed && Object.values(note.detailed).some((v) => typeof v === "number" && v > 0)) return true;
@@ -121,6 +122,7 @@ export function mergeEventNotesWithQueue(serverNotes: EventNote[], queue: Queued
   for (const queued of queue) {
     const normalized = normalizeEventNoteInput(queued);
     byWine.set(queued.eventWineId, {
+      photos: byWine.get(queued.eventWineId)?.photos,
       ...normalized,
       updatedAt: queued.updatedAt || new Date().toISOString(),
     });
@@ -129,8 +131,18 @@ export function mergeEventNotesWithQueue(serverNotes: EventNote[], queue: Queued
 }
 
 export function applyNoteToEventDetail(detail: EventDetail, note: EventNote): EventDetail {
+  const photos = detail.myNotes.find((n) => n.eventWineId === note.eventWineId)?.photos;
   const others = detail.myNotes.filter((n) => n.eventWineId !== note.eventWineId);
-  return { ...detail, myNotes: [...others, note] };
+  return { ...detail, myNotes: [...others, { photos, ...note }] };
+}
+
+export function applyEventPhotos(detail: EventDetail, eventWineId: string, photos: string[], updatedAt: string): EventDetail {
+  const current = detail.myNotes.find((n) => n.eventWineId === eventWineId);
+  return applyNoteToEventDetail(detail, {
+    ...(current ?? normalizeEventNoteInput({ eventWineId })),
+    photos,
+    updatedAt,
+  });
 }
 
 /** 旧フォーマット（revision なし）の未送信キューも安全に読み込む */

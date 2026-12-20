@@ -50,7 +50,7 @@ export function EventView({ user, onToast }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [listMode, setListMode] = useState<"events" | "search">("events");
   const [mode, setMode] = useState<"record" | "compare">("record");
-  const { detail, isLoaded: detailLoaded, unsent, wineStatuses, saveNote, flushNotes, renameEvent } = useEventDetail(openId, user?.id);
+  const { detail, isLoaded: detailLoaded, unsent, wineStatuses, saveNote, savePhotos, flushNotes, renameEvent } = useEventDetail(openId, user?.id);
   const [renaming, setRenaming] = useState<string | null>(null);
 
   if (!user) {
@@ -196,6 +196,7 @@ export function EventView({ user, onToast }: Props) {
                 showOthers={false}
                 saveStatus={wineStatuses[wine.id]}
                 onSave={saveNote}
+                onSavePhotos={savePhotos}
               />
             ))}
           </div>

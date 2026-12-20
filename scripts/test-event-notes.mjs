@@ -55,6 +55,7 @@ const {
 } = load("app/lib/event-notes.ts");
 const { emptyExamTasting, toggleExamAnswer } = load("app/lib/exam-tasting.ts");
 const { EventWineCard } = load("app/components/EventWineCard.tsx");
+const photoUrl = (user, name) => `https://store.public.blob.vercel-storage.com/photos/${user}/${name}.jpg`;
 
 const redExam = toggleExamAnswer(
   toggleExamAnswer(emptyExamTasting("red"), "red", "fruit", 4), // カシス
@@ -227,14 +228,14 @@ test("相手のメモは順位だけを伏せ、試飲順や度数、感想は�
 
 test("同じ端末でアカウントを切り替えても本人のキャッシュと未送信順位だけを使う", () => {
   const note = (memo) => ({ eventWineId: "a", memo });
-  const cached = (mine, other) => ({
-    id: "event", myNotes: [note(mine)], otherNotes: [note(other)],
+  const cached = (mine, other, id) => ({
+    id: "event", myNotes: [{ ...note(mine), photos: [photoUrl(id, "front")] }], otherNotes: [note(other)],
   });
   const drafts = {
-    "event-detail:one:event": cached("好み1位", "好み2位 ／ 試飲②"),
-    "event-detail:two:event": cached("好み2位", "好み1位 ／ 試飲②"),
+    "event-detail:one:event": cached("好み1位", "好み2位 ／ 試飲②", "one"),
+    "event-detail:two:event": cached("好み2位", "好み1位 ／ 試飲②", "two"),
     "event-notes:two:event": [note("好み3位")],
-    "event-detail:event": cached("好み4位", "好み1位"),
+    "event-detail:event": cached("好み4位", "好み1位", "legacy"),
   };
   const { readCachedDetail } = loader({
     "@/app/lib/offline-store": { loadDraft: (key) => ({ data: drafts[key] }) },
@@ -242,17 +243,19 @@ test("同じ端末でアカウントを切り替えても本人のキャッシ�
   for (const [id, memo] of [["one", "好み1位"], ["two", "好み3位"], ["one", "好み1位"]]) {
     const detail = readCachedDetail("event", id);
     assert.equal(detail.myNotes[0].memo, memo);
+    assert.deepEqual(detail.myNotes[0].photos, [photoUrl(id, "front")]);
     assert.equal(detail.otherNotes[0].memo, "試飲②");
   }
   assert.equal(readCachedDetail("event", "three"), null);
   assert.equal(readCachedDetail("event"), null);
 });
 
-test("ワイン会詳細APIでは自分の順位だけを返し、相手の星と感想は見比べられる", async () => {
+test("ワイン会詳細APIでは自分の順位・写真だけを返し、相手の星と感想は見比べられる", async () => {
   const notes = [
     { event_wine_id: "a", user_id: "one", email: "one@example.com", memo: "好み1位 ／ 試飲②", rating: 4 },
     { event_wine_id: "a", user_id: "two", email: "two@example.com", memo: "13℃\n好み2位 ／ 試飲②\nバラ", rating: 3.5 },
   ];
+  for (const n of notes) n.photos = [photoUrl(n.user_id, "front")];
   const mockSql = async (parts, ...values) => {
     const query = parts.join("?");
     if (query.includes("from tasting_event_notes")) {
@@ -268,9 +271,79 @@ test("ワイン会詳細APIでは自分の順位だけを返し、相手の星�
   })("app/api/events/[id]/route.ts");
   for (const [mine, other, expected] of [[0, 1, "13℃\n試飲②\nバラ"], [1, 0, "試飲②"]]) {
     const response = await GET({ user: { id: notes[mine].user_id } }, { params: Promise.resolve({ id: "tasting" }) });
-    const { event } = await response.json();
+    const { event, viewerId } = await response.json();
+    assert.equal(viewerId, notes[mine].user_id);
+    assert.deepEqual(event.myNotes[0].photos, notes[mine].photos);
+    assert.equal("photos" in event.otherNotes[0], false);
     assert.equal(event.myNotes[0].memo, notes[mine].memo);
     assert.equal(event.otherNotes[0].memo, expected);
     assert.equal(event.otherNotes[0].rating, notes[other].rating);
   }
+});
+
+test("写真だけでも記録済み。写真更新と未送信の評価・メモの復元が互いに上書きしない", () => {
+  const { applyEventPhotos, applyNoteToEventDetail } = load("app/lib/event-notes.ts");
+  const empty = { myNotes: [], otherNotes: [] };
+  const photos = [photoUrl("one", "front"), photoUrl("one", "back")];
+  const first = applyEventPhotos(empty, "a", photos, "now");
+  assert.ok(hasEventNoteContent(first.myNotes[0]));
+  const edit = { ...normalizeEventNoteInput({ eventWineId: "a", memo: "好み1位", rating: 4, examTasting: redExam }), updatedAt: "later" };
+  const edited = applyNoteToEventDetail(first, edit);
+  assert.deepEqual(edited.myNotes[0], { ...edit, photos });
+  const reordered = applyEventPhotos(edited, "a", [...photos].reverse(), "new");
+  assert.deepEqual(reordered.myNotes[0], { ...edit, photos: [...photos].reverse(), updatedAt: "new" });
+  const { queue } = upsertQueuedNote([], { ...edit, memo: "新しいメモ", photos: [] });
+  assert.equal("photos" in queue[0], false);
+  const [merged] = mergeEventNotesWithQueue(reordered.myNotes, queue);
+  assert.deepEqual(merged.photos, [...photos].reverse());
+  assert.equal(merged.memo, "新しいメモ");
+  assert.equal(hasEventNoteContent(applyEventPhotos(first, "a", [], "later").myNotes[0]), false);
+});
+
+test("ワイン会の写真欄は自分の写真だけを表示し、5枚で追加ボタンを隠す", () => {
+  const draw = (count) => renderToStaticMarkup(React.createElement(EventWineCard, {
+    wine: { id: "a", name: "赤", position: 1, region: "", grapeVariety: "", wineType: "red" },
+    myNote: { photos: Array.from({ length: count }, (_, i) => photoUrl("one", i)) },
+    otherNotes: [{ photos: [photoUrl("two", "other")], email: "two@example.com" }],
+    onSavePhotos: async () => {}, onSave: () => {}, showOthers: true,
+  }));
+  assert.match(draw(0), /写真を追加（0\/5枚）/);
+  const html = draw(5);
+  assert.equal((html.match(/を拡大/g) ?? []).length, 5);
+  assert.match(html, /差し替え/);
+  assert.match(html, /削除/);
+  assert.doesNotMatch(html, /写真を追加|photos\/two/);
+});
+
+test("写真APIは他人のURL、アカウント不一致、重複、6枚以上を拒否し、競合時には削除しない", async () => {
+  const cleaned = [];
+  let writes = 0;
+  let conflict = false;
+  const sql = async (parts, ...values) => {
+    writes++;
+    assert.match(parts.join("?"), /tasting_event_members/);
+    assert.match(parts.join("?"), /where tasting_event_notes.photos =/);
+    return conflict ? [] : [{ photos: JSON.parse(values[1]), updated_at: "now" }];
+  };
+  const { PUT } = loader({
+    "@/app/lib/api-auth": { getRequestUser: () => ({ id: "one" }) },
+    "@/app/lib/db": { getSql: () => sql },
+    "@/app/lib/photo-cleanup": { deletePhotosIfUnreferenced: async (_, urls) => cleaned.push(...urls) },
+  })("app/api/events/[id]/photos/route.ts");
+  const put = (photos, previous = [], viewerId = "one") => PUT(
+    { json: async () => ({ eventWineId: "a", photos, previous, viewerId }) },
+    { params: Promise.resolve({ id: "tasting" }) }
+  );
+  const five = Array.from({ length: 5 }, (_, i) => photoUrl("one", i));
+  assert.equal((await put([], [], "two")).status, 403);
+  for (const bad of [[photoUrl("two", "a")], ["https://example.com/x.jpg"], [five[1], five[1]], [...five, photoUrl("one", 5)]]) {
+    assert.equal((await put(bad)).status, 400);
+  }
+  assert.equal(writes, 0);
+  assert.deepEqual((await (await put(five)).json()).photos, five);
+  assert.equal((await put(five.slice(1), five)).status, 200);
+  assert.deepEqual(cleaned, [five[0]]);
+  conflict = true;
+  assert.equal((await put([], five)).status, 409);
+  assert.deepEqual(cleaned, [five[0]]);
 });

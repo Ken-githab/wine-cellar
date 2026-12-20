@@ -6,6 +6,7 @@ import type { TastingEvent, EventDetail, EventNote, EventNoteInput, EventWineHit
 import { saveDraft, loadDraft, clearDraft, listDraftKeys } from "@/app/lib/offline-store";
 import {
   acknowledgeQueuedNote,
+  applyEventPhotos,
   applyNoteToEventDetail,
   mergeEventNotesWithQueue,
   normalizeQueuedNotes,
@@ -232,7 +233,8 @@ export function useEventWines(user: AppUser | null) {
   const refresh = useCallback(async () => {
     if (!user) return;
     try {
-      const { wines: next } = await api<{ wines: EventWineHit[] }>("/api/events/wines");
+      const { wines: next, viewerId } = await api<{ wines: EventWineHit[]; viewerId: string }>("/api/events/wines");
+      if (viewerId !== user.id) return;
       setWines(next);
       saveDraft(winesKey(user.id), next);
     } catch {
@@ -266,6 +268,7 @@ export function useEventDetail(eventId: string | null, userId?: string) {
   const [isLoaded, setIsLoaded] = useState(false);
   const [unsent, setUnsent] = useState(0);
   const [wineStatuses, setWineStatuses] = useState<Record<string, WineSaveStatus>>({});
+  const [photosReadyFor, setPhotosReadyFor] = useState<string | null>(null);
 
   // ワインごとの送信デバウンスタイマーと送信中フラグ（追い越し防止）
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -363,6 +366,7 @@ export function useEventDetail(eventId: string | null, userId?: string) {
       if (cancelled) return;
       const cached = eventId ? readCachedDetail(eventId, userId) : null;
       setDetail(cached);
+      setPhotosReadyFor(null);
       setIsLoaded(!eventId || !!cached);
       if (eventId) {
         syncQueueState(eventId);
@@ -376,8 +380,8 @@ export function useEventDetail(eventId: string | null, userId?: string) {
     (async () => {
       await flushNotes(eventId);
       try {
-        const { event } = await api<{ event: EventDetail }>(`/api/events/${encodeURIComponent(eventId)}`);
-        if (cancelled) return;
+        const { event, viewerId } = await api<{ event: EventDetail; viewerId: string }>(`/api/events/${encodeURIComponent(eventId)}`);
+        if (cancelled || viewerId !== userId) return;
         // まだ送りきれていないローカル変更があれば、サーバーの古い値で消さずに優先マージする
         const remainingQueue = readQueue(eventId, userId);
         const merged: EventDetail = {
@@ -385,6 +389,7 @@ export function useEventDetail(eventId: string | null, userId?: string) {
           myNotes: mergeEventNotesWithQueue(event.myNotes, remainingQueue),
         };
         setDetail(merged);
+        setPhotosReadyFor(eventId);
         saveDraft(detailKey(eventId, userId), merged);
       } catch {
         if (cancelled) return;
@@ -477,6 +482,25 @@ export function useEventDetail(eventId: string | null, userId?: string) {
     [eventId, userId, drainWineNote]
   );
 
+  const savePhotos = useCallback(async (eventWineId: string, previous: string[], photos: string[]) => {
+    if (!eventId || !userId) throw new Error("ワイン会を開き直してください。");
+    const saved = await api<{ photos: string[]; updatedAt: string }>(
+      `/api/events/${encodeURIComponent(eventId)}/photos`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ eventWineId, previous, photos, viewerId: userId }),
+        keepalive: true,
+      }
+    );
+    // アップロード中に編集したメモや、別のワイン会の画面を上書きしない。
+    setDetail((prev) => {
+      if (prev?.id !== eventId) return prev;
+      const next = applyEventPhotos(prev, eventWineId, saved.photos, saved.updatedAt);
+      saveDraft(detailKey(eventId, userId), next);
+      return next;
+    });
+  }, [eventId, userId]);
+
   /** ワイン会の名前を変える(主催者のみ)。画面と控えも即座に合わせる */
   const renameEvent = useCallback(
     async (title: string) => {
@@ -495,5 +519,8 @@ export function useEventDetail(eventId: string | null, userId?: string) {
     [eventId, userId]
   );
 
-  return { detail, isLoaded, unsent, wineStatuses, saveNote, flushNotes, renameEvent };
+  return {
+    detail, isLoaded, unsent, wineStatuses, saveNote, flushNotes, renameEvent,
+    savePhotos: eventId && photosReadyFor === eventId ? savePhotos : undefined,
+  };
 }
