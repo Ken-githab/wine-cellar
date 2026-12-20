@@ -58,6 +58,58 @@ interface PhotoUploadProps {
   previewTitle?: string;
 }
 
+// ワイン会では横スクロールと縦のページ移動をブラウザに任せ、長押し操作は編集画面に限定する。
+function PhotoCarousel({ photos, onPreview }: { photos: string[]; onPreview: (index: number) => void }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [current, setCurrent] = useState(0);
+
+  return (
+    <>
+      <div
+        ref={track}
+        className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-2xl bg-(--c-bg) [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onScroll={({ currentTarget }) => {
+          const { scrollLeft, clientWidth } = currentTarget;
+          if (clientWidth) setCurrent(Math.max(0, Math.round(scrollLeft / clientWidth)));
+        }}
+      >
+        {/* 並べ替え後も同じページを表示し、先頭への移動をすぐ反映するため位置をキーにする。 */}
+        {photos.map((src, i) => (
+          <button
+            key={i}
+            type="button"
+            aria-label={`写真${i + 1}を拡大（全${photos.length}枚）`}
+            className="aspect-square max-h-[48svh] w-full min-w-0 shrink-0 snap-start snap-always cursor-zoom-in select-none focus-visible:-outline-offset-4"
+            onClick={() => onPreview(i)}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt="" loading="lazy" draggable={false} className="size-full object-contain" />
+          </button>
+        ))}
+      </div>
+      {photos.length > 1 && (
+        <div className="flex justify-center">
+          {photos.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              aria-label={`写真${i + 1}を表示`}
+              aria-current={i === Math.min(current, photos.length - 1)}
+              className="grid size-11 place-items-center rounded-full text-(--c-light) aria-[current=true]:text-(--c-main)"
+              onClick={() => {
+                const el = track.current;
+                if (el) el.scrollTo({ left: el.clientWidth * i });
+              }}
+            >
+              <span className="size-2 rounded-full bg-current" />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function PhotoUpload({ photos, onChange, readOnly = false, previewTitle }: PhotoUploadProps) {
   const addInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
@@ -66,7 +118,7 @@ export function PhotoUpload({ photos, onChange, readOnly = false, previewTitle }
   const [uploadingCount, setUploadingCount] = useState(0);
   const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const busy = uploadingCount > 0 || replacingIndex !== null || saving;
 
@@ -78,6 +130,7 @@ export function PhotoUpload({ photos, onChange, readOnly = false, previewTitle }
         setSaving(true);
         await result;
       }
+      if (!next.length) setPreview(null);
     } catch (err) {
       setUploadError(err instanceof Error && !(err instanceof TypeError)
         ? err.message : "写真を保存できませんでした。通信状況を確認してください。");
@@ -240,7 +293,7 @@ export function PhotoUpload({ photos, onChange, readOnly = false, previewTitle }
     endDrag();
   };
 
-  return (
+  const editor = (
     <div>
       <div className={`grid gap-2 ${previewTitle ? "grid-cols-3 min-[400px]:grid-cols-5" : "grid-cols-5"}`} aria-busy={busy}>
         {photos.map((src, i) => {
@@ -266,7 +319,7 @@ export function PhotoUpload({ photos, onChange, readOnly = false, previewTitle }
               {previewTitle && (
                 <button type="button" aria-label={`写真${i + 1}を拡大`}
                   className="absolute inset-0 w-full h-full focus-visible:ring-2 focus-visible:ring-inset"
-                  onClick={() => setPreview(src)} />
+                  onClick={() => setPreview(i)} />
               )}
 
               {/* 差し替え中スピナー */}
@@ -328,12 +381,31 @@ export function PhotoUpload({ photos, onChange, readOnly = false, previewTitle }
         )}
       </div>
 
+      {previewTitle && !readOnly && photos.length > 1 && (
+        <p className="mt-2 text-center text-xs text-(--c-main)">長押しで並べ替え</p>
+      )}
+    </div>
+  );
+
+  const gallery = !!previewTitle && photos.length > 0;
+  const enlarged = gallery && preview !== null ? photos[Math.min(preview, photos.length - 1)] : null;
+  const status = (
+    <>
       {saving && <p role="status" className="mt-1 text-xs text-[#634B99]">写真を保存中…</p>}
       {uploadError && <p role="alert" className="mt-2 text-xs text-red-600">{uploadError}</p>}
-      {preview && previewTitle && createPortal(
+    </>
+  );
+
+  return (
+    <div>
+      {gallery ? <PhotoCarousel photos={photos} onPreview={setPreview} /> : editor}
+      {!enlarged && status}
+      {enlarged && previewTitle && createPortal(
         <Modal title={previewTitle} onClose={() => setPreview(null)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={preview} alt={previewTitle} className="mx-auto max-h-[72vh] object-contain" />
+          <img src={enlarged} alt={previewTitle} className="mx-auto max-h-[65svh] object-contain" />
+          {!readOnly && <div className="mt-4">{editor}</div>}
+          {status}
         </Modal>,
         document.body
       )}

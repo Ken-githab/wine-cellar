@@ -74,16 +74,12 @@ export function EventWineCard({ wine, eventDate, myNote, otherNotes, showOthers,
       </header>
 
       <div className="px-4 pb-3" role="group" aria-label={`${wine.name}の写真`}>
-        <p className="mb-1.5 text-xs font-semibold text-[#634B99]">自分の写真（最大5枚）</p>
         <PhotoUpload
           photos={photos}
           onChange={(next) => onSavePhotos?.(wine.id, photos, next)}
           readOnly={!onSavePhotos}
-          previewTitle={wine.name}
+          previewTitle={wine.name || "ワインの写真"}
         />
-        {onSavePhotos && photos.length > 0 && (
-          <p className="mt-1 text-xs text-[#634B99]">タップで拡大{photos.length > 1 && "・長押しで並べ替え"}</p>
-        )}
         {!onSavePhotos && (
           <p className="mt-1 text-xs text-[#634B99]">写真の編集にはオンラインでワイン会を開いてください。</p>
         )}

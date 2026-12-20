@@ -307,7 +307,7 @@ test("写真だけでも記録済み。写真更新と未送信の評価・メ�
   assert.equal(hasEventNoteContent(applyEventPhotos(first, "a", [], "later").myNotes[0]), false);
 });
 
-test("ワイン会の写真欄は自分の写真だけを表示し、5枚で追加ボタンを隠す", () => {
+test("ワイン会の写真は自分のものだけを1枚幅で表示し、複数枚ならページを切り替えられる", () => {
   const draw = (count) => renderToStaticMarkup(React.createElement(EventWineCard, {
     wine: { id: "a", name: "赤", position: 1, region: "", grapeVariety: "", wineType: "red" },
     myNote: { photos: Array.from({ length: count }, (_, i) => photoUrl("one", i)) },
@@ -315,11 +315,28 @@ test("ワイン会の写真欄は自分の写真だけを表示し、5枚で追�
     onSavePhotos: async () => {}, onSave: () => {}, showOthers: true,
   }));
   assert.match(draw(0), /写真を追加（0\/5枚）/);
+  const single = draw(1);
+  assert.match(single, /写真1を拡大/);
+  assert.doesNotMatch(single, /写真1を表示|写真を追加|差し替え|長押しで並べ替え/);
   const html = draw(5);
+  assert.match(html, /snap-x snap-mandatory overflow-x-auto/);
+  assert.equal((html.match(/snap-start snap-always/g) ?? []).length, 5);
   assert.equal((html.match(/を拡大/g) ?? []).length, 5);
+  assert.equal((html.match(/写真[1-5]を表示/g) ?? []).length, 5);
+  assert.equal((html.match(/aria-current="true"/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /写真を追加|差し替え|削除|長押しで並べ替え|photos\/two/);
+});
+
+test("記録とセラーの写真編集は従来どおり。5枚で追加ボタンを隠す", () => {
+  const { PhotoUpload } = load("app/components/PhotoUpload.tsx");
+  const draw = (count) => renderToStaticMarkup(React.createElement(PhotoUpload, {
+    photos: Array.from({ length: count }, (_, i) => photoUrl("one", i)), onChange: () => {},
+  }));
+  assert.match(draw(4), /写真を追加（4\/5枚）/);
+  const html = draw(5);
   assert.match(html, /差し替え/);
   assert.match(html, /削除/);
-  assert.doesNotMatch(html, /写真を追加|photos\/two/);
+  assert.doesNotMatch(html, /写真を追加|snap-x/);
 });
 
 test("写真APIは他人のURL、アカウント不一致、重複、6枚以上を拒否し、競合時には削除しない", async () => {
