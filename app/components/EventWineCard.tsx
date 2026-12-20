@@ -49,7 +49,7 @@ export function EventWineCard({ wine, eventDate, myNote, otherNotes, showOthers,
 
   return (
     <article className="bg-white border-2 border-[#E8E2F4] rounded-3xl overflow-hidden">
-      <header className="flex items-start gap-3 p-4">
+      <header className={`flex items-start gap-3 px-4 pt-4 ${photos.length ? "pb-2.5" : "pb-4"}`}>
         <span className="shrink-0 w-9 h-9 rounded-full bg-[#F3EDFF] text-[#634B99] font-bold flex items-center justify-center">
           {wine.position}
         </span>
@@ -73,7 +73,11 @@ export function EventWineCard({ wine, eventDate, myNote, otherNotes, showOthers,
         ) : null}
       </header>
 
-      <div className="px-4 pb-3" role="group" aria-label={`${wine.name}の写真`}>
+      <div
+        className={`${photos.length ? "px-1.5" : "px-4"} ${photos.length > 1 && onSavePhotos ? "" : "pb-3"}`}
+        role="group"
+        aria-label={`${wine.name}の写真`}
+      >
         <PhotoUpload
           photos={photos}
           onChange={(next) => onSavePhotos?.(wine.id, photos, next)}

@@ -62,15 +62,19 @@ interface PhotoUploadProps {
 function PhotoCarousel({ photos, onPreview }: { photos: string[]; onPreview: (index: number) => void }) {
   const track = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
+  const active = Math.min(current, photos.length - 1);
 
   return (
     <>
       <div
         ref={track}
-        className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-2xl bg-(--c-bg) [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         onScroll={({ currentTarget }) => {
           const { scrollLeft, clientWidth } = currentTarget;
-          if (clientWidth) setCurrent(Math.max(0, Math.round(scrollLeft / clientWidth)));
+          if (!clientWidth) return;
+          // 指を動かしている途中に枠の高さが変わらないよう、ページの端で切り替える。
+          const page = Math.round(scrollLeft / clientWidth);
+          if (Math.abs(scrollLeft - page * clientWidth) <= 3) setCurrent(Math.max(0, page));
         }}
       >
         {/* 並べ替え後も同じページを表示し、先頭への移動をすぐ反映するため位置をキーにする。 */}
@@ -79,11 +83,15 @@ function PhotoCarousel({ photos, onPreview }: { photos: string[]; onPreview: (in
             key={i}
             type="button"
             aria-label={`写真${i + 1}を拡大（全${photos.length}枚）`}
-            className="aspect-square max-h-[48svh] w-full min-w-0 shrink-0 snap-start snap-always cursor-zoom-in select-none focus-visible:-outline-offset-4"
+            className="relative w-full min-w-0 shrink-0 snap-start snap-always cursor-zoom-in select-none focus-visible:-outline-offset-4"
             onClick={() => onPreview(i)}
           >
+            {/* 表示中の写真だけで高さを決め、隣の縦写真による上下の余白を防ぐ。 */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt="" loading="lazy" draggable={false} className="size-full object-contain" />
+            <img src={src} alt="" loading="lazy" draggable={false}
+              className={i === active
+                ? "w-full aspect-[auto_3/4] max-h-[62svh] object-contain"
+                : "absolute inset-0 size-full object-contain"} />
           </button>
         ))}
       </div>
@@ -94,7 +102,7 @@ function PhotoCarousel({ photos, onPreview }: { photos: string[]; onPreview: (in
               key={i}
               type="button"
               aria-label={`写真${i + 1}を表示`}
-              aria-current={i === Math.min(current, photos.length - 1)}
+              aria-current={i === active}
               className="grid size-11 place-items-center rounded-full text-(--c-light) aria-[current=true]:text-(--c-main)"
               onClick={() => {
                 const el = track.current;
