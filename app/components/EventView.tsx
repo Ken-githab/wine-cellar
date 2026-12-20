@@ -31,8 +31,8 @@ function EventHeading({ title, eventDate, venue }: Pick<EventDetail, "title" | "
           </span>
         )}
         <span
-          className="block text-[clamp(1.125rem,5.65vw,1.625rem)] font-bold leading-[1.45] text-(--c-dark)"
-          style={{ fontFamily: 'Georgia, "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif' }}
+          className="block text-[clamp(1.125rem,5.65vw,1.625rem)] font-bold leading-[1.45] text-(--c-dark) lining-nums"
+          style={{ fontFamily: '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", var(--font-noto), serif' }}
         >
           {twoLines ? lines[1] : title}
         </span>
