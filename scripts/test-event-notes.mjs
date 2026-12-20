@@ -198,3 +198,79 @@ test("EventWineCard に外観・香り・味わいチェックと保存状態バ
   assert.match(html, /aria-label="甘みの評価"/);
   assert.doesNotMatch(html, /type="range"/);
 });
+
+const { EventRanking } = load("app/components/EventView.tsx");
+const { sharedEventMemo } = load("app/lib/event-notes.ts");
+const renderRanking = (detail) => renderToStaticMarkup(React.createElement(EventRanking, detail));
+
+test("アカウントごとに本人の好み順で表示し、相手の順位や星・試飲順は使わない", () => {
+  const wines = ["ラフィット", "ムートン", "オー・ブリオン", "ラトゥール", "マルゴー"]
+    .map((name, index) => ({ name, id: String(index) }));
+  const notes = (ranks, prefix) => ranks.map((rank, index) => ({
+    eventWineId: wines[index].id, rating: 4, memo: prefix + "好み" + rank + "位 ／ 試飲①",
+  }));
+  const first = notes([4, 1, 2, 5, 3], "");
+  const second = notes([3, 1, 4, 5, 2], "13℃\n");
+  const ranking = (myNotes, otherNotes) => renderRanking({ wines, myNotes, otherNotes }).replace(/<[^>]+>/g, "");
+  assert.equal(ranking(first, second), "私のランキング1位ムートン2位オー・ブリオン3位マルゴー4位ラフィット5位ラトゥール");
+  assert.equal(ranking(second, first), "私のランキング1位ムートン2位マルゴー3位ラフィット4位オー・ブリオン5位ラトゥール");
+  assert.equal(ranking([{ eventWineId: "0", memo: "試飲①。これが一番？", rating: 5 }], first), "");
+  assert.equal(ranking([{ eventWineId: "2", memo: "好み３位" }], first), "私のランキング3位オー・ブリオン");
+});
+
+test("相手のメモは順位だけを伏せ、試飲順や度数、感想はそのまま残す", () => {
+  assert.equal(sharedEventMemo("13℃\n好み2位 ／ 試飲④\nスミレ"), "13℃\n試飲④\nスミレ");
+  assert.equal(sharedEventMemo("好み １ 位 / 試飲① ／ 予想はマルゴー"), "試飲① ／ 予想はマルゴー");
+  assert.equal(sharedEventMemo("好み1位\n香りが好み"), "香りが好み");
+  assert.equal(sharedEventMemo("好み3位"), "");
+});
+
+test("同じ端末でアカウントを切り替えても本人のキャッシュと未送信順位だけを使う", () => {
+  const note = (memo) => ({ eventWineId: "a", memo });
+  const cached = (mine, other) => ({
+    id: "event", myNotes: [note(mine)], otherNotes: [note(other)],
+  });
+  const drafts = {
+    "event-detail:one:event": cached("好み1位", "好み2位 ／ 試飲②"),
+    "event-detail:two:event": cached("好み2位", "好み1位 ／ 試飲②"),
+    "event-notes:two:event": [note("好み3位")],
+    "event-detail:event": cached("好み4位", "好み1位"),
+  };
+  const { readCachedDetail } = loader({
+    "@/app/lib/offline-store": { loadDraft: (key) => ({ data: drafts[key] }) },
+  })("app/hooks/useEvents.ts");
+  for (const [id, memo] of [["one", "好み1位"], ["two", "好み3位"], ["one", "好み1位"]]) {
+    const detail = readCachedDetail("event", id);
+    assert.equal(detail.myNotes[0].memo, memo);
+    assert.equal(detail.otherNotes[0].memo, "試飲②");
+  }
+  assert.equal(readCachedDetail("event", "three"), null);
+  assert.equal(readCachedDetail("event"), null);
+});
+
+test("ワイン会詳細APIでは自分の順位だけを返し、相手の星と感想は見比べられる", async () => {
+  const notes = [
+    { event_wine_id: "a", user_id: "one", email: "one@example.com", memo: "好み1位 ／ 試飲②", rating: 4 },
+    { event_wine_id: "a", user_id: "two", email: "two@example.com", memo: "13℃\n好み2位 ／ 試飲②\nバラ", rating: 3.5 },
+  ];
+  const mockSql = async (parts, ...values) => {
+    const query = parts.join("?");
+    if (query.includes("from tasting_event_notes")) {
+      const mine = query.includes("n.user_id =");
+      return notes.filter((n) => (n.user_id === values.at(-1)) === mine);
+    }
+    if (query.includes("select * from tasting_event_wines")) return [{ id: "a" }, { id: "b" }];
+    return [{ id: "tasting", owner_user_id: "one" }];
+  };
+  const { GET } = loader({
+    "@/app/lib/api-auth": { getRequestUser: (req) => req.user },
+    "@/app/lib/db": { getSql: () => mockSql },
+  })("app/api/events/[id]/route.ts");
+  for (const [mine, other, expected] of [[0, 1, "13℃\n試飲②\nバラ"], [1, 0, "試飲②"]]) {
+    const response = await GET({ user: { id: notes[mine].user_id } }, { params: Promise.resolve({ id: "tasting" }) });
+    const { event } = await response.json();
+    assert.equal(event.myNotes[0].memo, notes[mine].memo);
+    assert.equal(event.otherNotes[0].memo, expected);
+    assert.equal(event.otherNotes[0].rating, notes[other].rating);
+  }
+});

@@ -568,6 +568,7 @@ export default function Home() {
         {/* ── ワイン会タブ ── */}
         {tab === "event" && (
           <EventView
+            key={user.id}
             user={user}
             onToast={(message, type) => setToast({ message, type })}
           />

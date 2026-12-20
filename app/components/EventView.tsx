@@ -5,13 +5,38 @@ import { useEvents, useEventDetail, useEventWines } from "@/app/hooks/useEvents"
 import { EventWineCard } from "./EventWineCard";
 import { EventCompare } from "./EventCompare";
 import { EventSearch } from "./EventSearch";
+import type { EventDetail } from "@/app/types/event";
 import type { AppUser } from "@/app/types/auth";
 import { formatEventDate } from "@/app/lib/event-date";
-import { hasEventNoteContent } from "@/app/lib/event-notes";
+import { hasEventNoteContent, personalRanking } from "@/app/lib/event-notes";
 
 interface Props {
   user: AppUser | null;
   onToast: (message: string, type: "success" | "error") => void;
+}
+
+export function EventRanking(props: Pick<EventDetail, "wines" | "myNotes">) {
+  const ranking = personalRanking(props);
+  if (!ranking.length) return null;
+  return (
+    <section aria-label="私のランキング" className="rounded-2xl border-2 border-[#E8E2F4] bg-white px-4 py-3">
+      <h3 className="text-sm font-bold text-[#4B2E83]">私のランキング</h3>
+      <ol className="mt-2 space-y-1.5">
+        {ranking.map(({ wine, rank }) => (
+          <li key={wine.id} value={rank} className="flex items-baseline gap-2">
+            <span className={`shrink-0 min-w-9 rounded-full px-2 py-0.5 text-center text-xs font-bold tabular-nums ${
+              rank === 1 ? "bg-[#FBF3DE] text-[#7A5E10]" : "bg-[#F3EDFF] text-[#634B99]"
+            }`}>
+              {rank}位
+            </span>
+            <span className="min-w-0 break-words text-sm font-semibold leading-snug text-[#1E0F38]">
+              {wine.name}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
 }
 
 export function EventView({ user, onToast }: Props) {
@@ -31,7 +56,7 @@ export function EventView({ user, onToast }: Props) {
     );
   }
 
-  if (openId && detail) {
+  if (openId && detail?.id === openId) {
     const recorded = detail.myNotes.filter((n) => hasEventNoteContent(n)).length;
     return (
       <div className="space-y-4">
@@ -96,6 +121,8 @@ export function EventView({ user, onToast }: Props) {
             </form>
           )}
         </div>
+
+        <EventRanking wines={detail.wines} myNotes={detail.myNotes} />
 
         <div className="bg-white border-2 border-[#E8E2F4] rounded-2xl px-4 py-2.5 text-xs space-y-1">
           <p className="text-[#8A7CA8]">

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRequestUser, unauthorized } from "@/app/lib/api-auth";
 import { getSql } from "@/app/lib/db";
 import { toIsoDate } from "@/app/lib/event-date";
-import { normalizeEventNoteInput } from "@/app/lib/event-notes";
+import { normalizeEventNoteInput, sharedEventMemo } from "@/app/lib/event-notes";
 
 async function canAccess(sql: ReturnType<typeof getSql>, eventId: string, userId: string) {
   const rows = (await sql`
@@ -93,7 +93,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
           eventWineId: n.event_wine_id as string,
           rating: n.rating,
           detailed: n.detailed,
-          memo: n.memo,
+          memo: sharedEventMemo(String(n.memo ?? "")),
           examTasting: n.exam_tasting,
           examReviews: n.exam_reviews,
         }),

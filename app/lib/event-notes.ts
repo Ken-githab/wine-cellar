@@ -7,6 +7,27 @@ export interface QueuedEventNote extends EventNoteInput {
   updatedAt: string;
 }
 
+// 「好み2位 ／ 試飲④」の順位は個人用。度数などが先に書かれているメモにも対応する。
+const preferenceMarker = /好み\s*([0-9０-９]+)\s*位[ \t\u3000]*(?:[／/][ \t\u3000]*|\r?\n)?/g;
+
+export function sharedEventMemo(memo: string): string {
+  return memo.replace(preferenceMarker, "");
+}
+
+export function personalRanking({ wines, myNotes }: Pick<EventDetail, "wines" | "myNotes">) {
+  const ranks = new Map<string, number>();
+  for (const note of myNotes) {
+    const match = note.memo.matchAll(preferenceMarker).next().value;
+    if (!match) continue;
+    const rank = Number(match[1].normalize("NFKC"));
+    if (rank >= 1 && rank <= wines.length) ranks.set(note.eventWineId, rank);
+  }
+  return wines.flatMap((wine) => {
+    const rank = ranks.get(wine.id);
+    return rank === undefined ? [] : [{ wine, rank }];
+  }).sort((a, b) => a.rank - b.rank);
+}
+
 export function parseJsonValue(value: unknown): unknown {
   if (typeof value !== "string") return value;
   try {

@@ -9,6 +9,7 @@ import {
   applyNoteToEventDetail,
   mergeEventNotesWithQueue,
   normalizeQueuedNotes,
+  sharedEventMemo,
   upsertQueuedNote,
   type QueuedEventNote,
 } from "@/app/lib/event-notes";
@@ -33,7 +34,6 @@ const listKey = (userId: string) => `event-list:${userId}`;
 const winesKey = (userId: string) => `event-wines:${userId}`;
 const detailKey = (eventId: string, userId?: string) =>
   userId ? `event-detail:${userId}:${eventId}` : `event-detail:${eventId}`;
-const legacyDetailKey = (eventId: string) => `event-detail:${eventId}`;
 const noteQueueKey = (eventId: string, userId?: string) =>
   userId ? `event-notes:${userId}:${eventId}` : `event-notes:${eventId}`;
 const legacyNoteQueueKey = (eventId: string) => `event-notes:${eventId}`;
@@ -43,6 +43,8 @@ function readQueue(eventId: string, userId?: string): QueuedEventNote[] {
   if (!userId) return scoped;
   const legacy = normalizeQueuedNotes(loadDraft<unknown>(legacyNoteQueueKey(eventId))?.data);
   if (!legacy.length) return scoped;
+  // 所有者を特定できない旧キューに個人順位があれば、別の人に移さず旧キーに残す。
+  if (legacy.some(({ memo }) => sharedEventMemo(memo) !== memo)) return scoped;
   // 旧キーに未送信が残っていたらユーザー別キーへ安全に統合する
   const byWine = new Map<string, QueuedEventNote>();
   for (const item of legacy) byWine.set(item.eventWineId, item);
@@ -62,12 +64,16 @@ function writeQueue(eventId: string, queue: QueuedEventNote[], userId?: string):
   }
 }
 
-function readCachedDetail(eventId: string, userId?: string): EventDetail | null {
-  if (userId) {
-    const scoped = loadDraft<EventDetail>(detailKey(eventId, userId))?.data;
-    if (scoped) return scoped;
-  }
-  return loadDraft<EventDetail>(legacyDetailKey(eventId))?.data ?? null;
+export function readCachedDetail(eventId: string, userId?: string): EventDetail | null {
+  if (!userId) return null;
+  const cached = loadDraft<EventDetail>(detailKey(eventId, userId))?.data;
+  if (!cached || cached.id !== eventId) return null;
+  // APIで順位を伏せる前のキャッシュでも、見比べには相手の順位を出さない。
+  return {
+    ...cached,
+    otherNotes: cached.otherNotes.map((note) => ({ ...note, memo: sharedEventMemo(note.memo) })),
+    myNotes: mergeEventNotesWithQueue(cached.myNotes, readQueue(eventId, userId)),
+  };
 }
 
 async function putEventNote(eventId: string, entry: QueuedEventNote, preferKeepalive = false): Promise<void> {
@@ -230,10 +236,7 @@ export function useEventWines(user: AppUser | null) {
       setWines(next);
       saveDraft(winesKey(user.id), next);
     } catch {
-      const cached =
-        loadDraft<EventWineHit[]>(winesKey(user.id))?.data ??
-        loadDraft<EventWineHit[]>("event-wines")?.data ??
-        [];
+      const cached = loadDraft<EventWineHit[]>(winesKey(user.id))?.data ?? [];
       setWines(cached);
     }
   }, [user]);
@@ -354,29 +357,21 @@ export function useEventDetail(eventId: string | null, userId?: string) {
   );
 
   useEffect(() => {
-    if (!eventId) {
-      setDetail(null);
-      setUnsent(0);
-      setWineStatuses({});
-      setIsLoaded(true);
-      return;
-    }
-
     let cancelled = false;
-    // まず端末キャッシュ＋未送信キューを即座に復元（オフラインでも開ける＆待ち時間ゼロ）
-    const cached = readCachedDetail(eventId, userId);
-    const pendingQueue = readQueue(eventId, userId);
-    if (cached) {
-      const mergedCached = {
-        ...cached,
-        myNotes: mergeEventNotesWithQueue(cached.myNotes, pendingQueue),
-      };
-      setDetail(mergedCached);
-      setIsLoaded(true);
-    } else {
-      setIsLoaded(false);
-    }
-    syncQueueState(eventId);
+    // アカウントとワイン会の両方が一致するキャッシュだけを復元する。
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const cached = eventId ? readCachedDetail(eventId, userId) : null;
+      setDetail(cached);
+      setIsLoaded(!eventId || !!cached);
+      if (eventId) {
+        syncQueueState(eventId);
+      } else {
+        setUnsent(0);
+        setWineStatuses({});
+      }
+    });
+    if (!eventId) return () => { cancelled = true; };
 
     (async () => {
       await flushNotes(eventId);
@@ -394,13 +389,7 @@ export function useEventDetail(eventId: string | null, userId?: string) {
       } catch {
         if (cancelled) return;
         const fallback = readCachedDetail(eventId, userId);
-        if (fallback) {
-          const remainingQueue = readQueue(eventId, userId);
-          setDetail({
-            ...fallback,
-            myNotes: mergeEventNotesWithQueue(fallback.myNotes, remainingQueue),
-          });
-        }
+        if (fallback) setDetail(fallback);
       } finally {
         if (!cancelled) {
           syncQueueState(eventId);
