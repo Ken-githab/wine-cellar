@@ -355,21 +355,26 @@ test("写真APIは他人のURL、アカウント不一致、重複、6枚以上�
   assert.deepEqual(cleaned, [five[0]]);
 });
 
-test("集合写真は未登録のときだけ追加でき、登録後は全体を表示し拡大・差し替え・削除できる", () => {
+test("集合写真は文字のない横長の写真として表示し、全体表示と編集操作は拡大画面にまとめる", () => {
   const { EventGroupPhoto } = load("app/components/EventGroupPhoto.tsx");
   const render = (url, editable = true) => renderToStaticMarkup(
     React.createElement(EventGroupPhoto, { url, onSave: editable ? async () => {} : undefined })
   );
   const empty = render(null);
-  assert.match(empty, /ワインの集合写真を追加/);
+  assert.match(empty, /aria-label="ワインの集合写真を追加"/);
+  assert.equal(empty.replace(/<[^>]+>/g, "").trim(), "");
   assert.doesNotMatch(empty, /multiple|差し替え|削除/);
   const photo = photoUrl("one", "group");
   const saved = render(photo);
-  assert.ok(saved.includes(photo));
-  assert.match(saved, /object-contain/);
-  assert.match(saved, /集合写真を拡大/);
-  assert.match(saved, /差し替え/);
-  assert.match(saved, /削除/);
+  const [banner, preview] = saved.split("<dialog");
+  assert.ok(banner.includes(photo));
+  assert.match(banner, /集合写真を拡大/);
+  assert.match(banner, /object-cover/);
+  assert.equal(banner.replace(/<[^>]+>/g, "").trim(), "");
+  assert.ok(preview.includes(photo));
+  assert.match(preview, /object-contain/);
+  assert.match(preview, /差し替え/);
+  assert.match(preview, /削除/);
   assert.doesNotMatch(saved, /集合写真を追加|multiple/);
   assert.doesNotMatch(render(photo, false), /type="file"|差し替え|削除/);
 });
