@@ -86,8 +86,8 @@ export function CellarCard({ wine, onEdit, onDelete, onDrink }: Props) {
           {/* Header row */}
           <div className="flex items-start gap-2 mb-2">
             <div className="flex-1 min-w-0">
-              <h3 className="font-semibold text-[#1E0F38] text-base leading-snug">{wine.name}</h3>
-              {wine.producer && <p className="text-xs text-[#8E75B8] mt-0.5">{wine.producer}</p>}
+              <h3 className="wine-label font-semibold text-[#1E0F38] text-base leading-snug">{wine.name}</h3>
+              {wine.producer && <p className="wine-label text-xs text-[#8E75B8] mt-0.5">{wine.producer}</p>}
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               {typeBadge && (
@@ -103,19 +103,22 @@ export function CellarCard({ wine, onEdit, onDelete, onDrink }: Props) {
           {grapeVarieties.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-2">
               {grapeVarieties.map((variety, i) => (
-                <span key={i} className="text-xs bg-[#E8E2F4] text-[#634B99] px-2 py-0.5 rounded-full">{variety}</span>
+                <span key={i} className="wine-label max-w-full text-xs bg-[#E8E2F4] text-[#634B99] px-2 py-0.5 rounded-full">{variety}</span>
               ))}
             </div>
           )}
 
           {/* Country / Price */}
           {(wine.country || wine.region || wine.price) && (
-            <div className="flex items-center justify-between text-sm gap-2 mb-2">
-              <span className="text-[#8E75B8] truncate text-xs">
-                {flag && <span className="mr-1">{flag}</span>}
-                {wine.country}{wine.country && wine.region ? " / " : ""}{wine.region}
-              </span>
-              {wine.price && <span className="shrink-0 text-xs font-medium text-[#1E0F38]">{formatPrice(wine.price)}</span>}
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs mb-2">
+              {wine.country && (
+                <span className="wine-label text-[#8E75B8]">
+                  {flag && <span className="mr-1">{flag}</span>}
+                  {wine.country}
+                </span>
+              )}
+              {wine.region && <span className="wine-label text-[#8E75B8]">{wine.region}</span>}
+              {wine.price && <span className="wine-label ml-auto font-medium text-[#1E0F38]">{formatPrice(wine.price)}</span>}
             </div>
           )}
 
@@ -193,7 +196,7 @@ export function CellarCard({ wine, onEdit, onDelete, onDrink }: Props) {
           onClick={() => setShowDeleteConfirm(false)}>
           <div className="w-full bg-white rounded-t-3xl p-6 space-y-3 max-w-lg mx-auto"
             onClick={(e) => e.stopPropagation()}>
-            <p className="font-semibold text-[#1E0F38] text-center text-base">「{wine.name}」をセラーから削除しますか？</p>
+            <p className="font-semibold text-[#1E0F38] text-center text-base">「<span className="wine-label">{wine.name}</span>」をセラーから削除しますか？</p>
             <button onClick={() => { onDelete(wine.id); setShowDeleteConfirm(false); }}
               className="w-full py-3.5 bg-red-600 text-white rounded-2xl font-semibold text-sm">
               削除する

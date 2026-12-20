@@ -16,3 +16,10 @@ body {
   font-family: var(--font-noto), "Noto Sans JP", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+
+/* 銘柄・産地は中黒や空白などを優先し、単語自体が幅を超えた場合だけ途中で折り返す。 */
+.wine-label {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}

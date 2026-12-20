@@ -200,6 +200,26 @@ test("EventWineCard に外観・香り・味わいチェックと保存状態バ
   assert.doesNotMatch(html, /type="range"/);
 });
 
+test("ワイン会のカードと検索で銘柄を省略せず、産地・品種・価格を別々に折り返せる", () => {
+  const { EventSearch } = load("app/components/EventSearch.tsx");
+  const wine = {
+    id: "mouton", position: 1, producer: "シャトー・ムートン・ロスチャイルド",
+    name: "シャトー・ムートン・ロスチャイルド 1998", region: "ボルドー／ポイヤック",
+    grapeVariety: "カベルネ・ソーヴィニヨン\nメルロ", price: "¥264,000",
+    eventId: "a", eventTitle: "試飲会", eventDate: "2026-12-20", rating: 4,
+  };
+  const card = React.createElement(EventWineCard, { wine, otherNotes: [], onSave: () => {} });
+  const search = React.createElement(EventSearch, { wines: [wine], onOpenEvent: () => {} });
+  for (const view of [card, search]) {
+    const html = renderToStaticMarkup(view);
+    assert.match(html, /<h3[^>]*wine-label[^>]*>シャトー・ムートン・ロスチャイルド 1998<\/h3>/);
+    for (const item of [wine.region, "カベルネ・ソーヴィニヨン", wine.price]) {
+      assert.ok(html.includes(`>${item}</span>`));
+    }
+    assert.doesNotMatch(html, /メルロ| ／ /);
+  }
+});
+
 const { EventRanking } = load("app/components/EventView.tsx");
 const { sharedEventMemo } = load("app/lib/event-notes.ts");
 const renderRanking = (detail) => renderToStaticMarkup(React.createElement(EventRanking, detail));

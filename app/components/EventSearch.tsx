@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import type { EventWineHit } from "@/app/types/event";
 import { formatEventDate } from "@/app/lib/event-date";
 import { hasEventNoteContent } from "@/app/lib/event-notes";
+import { EventWineSummary } from "./EventWineSummary";
 
 const TYPES = [
   { value: "", label: "すべて" },
@@ -160,18 +161,11 @@ export function EventSearch({ wines, onOpenEvent }: Props) {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={w.photos[0]} alt={w.name} className="h-14 w-14 shrink-0 rounded-lg object-cover" loading="lazy" />
               )}
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-bold text-[#1E0F38] leading-snug">
-                  {w.producer && !w.name.startsWith(w.producer) ? `${w.producer} / ` : ""}
-                  {w.name}
-                </h3>
-                <p className="text-xs text-[#8A7CA8] mt-1">
-                  {[w.region, w.grapeVariety.split("\n")[0], w.price].filter(Boolean).join(" ／ ")}
+              <EventWineSummary wine={w}>
+                <p className="shrink-0 text-sm font-bold text-[#B79A45] tabular-nums">
+                  {w.rating === null ? "—" : `★${w.rating}`}
                 </p>
-              </div>
-              <p className="shrink-0 text-sm font-bold text-[#B79A45] tabular-nums">
-                {w.rating === null ? "—" : `★${w.rating}`}
-              </p>
+              </EventWineSummary>
             </div>
 
             {w.memo && (

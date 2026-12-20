@@ -712,7 +712,7 @@ export default function Home() {
           <div className="w-full bg-white rounded-t-3xl p-6 space-y-3 max-w-lg mx-auto"
             onClick={(e) => e.stopPropagation()}>
             <p className="font-semibold text-[#1E0F38] text-center text-base">
-              「{drinkConfirm.name}」を1本飲みますか？
+              「<span className="wine-label">{drinkConfirm.name}</span>」を1本飲みますか？
             </p>
             {drinkConfirm.quantity === 1 && (
               <p className="text-center text-sm text-amber-600">最後の1本です</p>

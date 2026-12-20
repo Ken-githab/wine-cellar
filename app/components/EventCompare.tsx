@@ -42,7 +42,7 @@ export function EventCompare({ detail, myEmail }: Props) {
       {mostSplit && mostSplit.gap >= 1 && (
         <div className="bg-[#FBF3DE] border-2 border-[#D9B968] rounded-3xl p-4">
           <p className="text-xs font-bold text-[#7A5E10]">🎭 いちばん評価が割れた1本</p>
-          <p className="text-sm font-bold text-[#1E0F38] mt-1.5">
+          <p className="wine-label text-sm font-bold text-[#1E0F38] mt-1.5">
             {mostSplit.wine.position}. {mostSplit.wine.name}
           </p>
           <p className="text-xs text-[#7A5E10] mt-1">★の差 {mostSplit.gap}</p>
@@ -65,8 +65,8 @@ export function EventCompare({ detail, myEmail }: Props) {
           <tbody>
             {rows.map(({ wine, mine, theirs, gap }) => (
               <tr key={wine.id} className="border-t-2 border-[#F0EBFA] align-top">
-                <td className="py-3 pr-2">
-                  <p className="text-xs font-bold text-[#1E0F38] leading-snug">
+                <td className="min-w-36 py-3 pr-2">
+                  <p className="wine-label text-xs font-bold text-[#1E0F38] leading-snug">
                     {wine.position}. {wine.name}
                   </p>
                   {gap >= 1.5 && (

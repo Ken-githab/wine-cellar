@@ -62,7 +62,7 @@ export function EventRanking(props: Pick<EventDetail, "wines" | "myNotes">) {
             }`}>
               {rank}位
             </span>
-            <span className="min-w-0 break-words text-sm font-semibold leading-snug text-[#1E0F38]">
+            <span className="wine-label min-w-0 text-sm font-semibold leading-snug text-[#1E0F38]">
               {wine.name}
             </span>
           </li>

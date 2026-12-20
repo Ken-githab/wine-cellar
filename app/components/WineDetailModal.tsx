@@ -276,7 +276,7 @@ export function WineDetailModal({ wine, onEdit, onDelete, onClose }: Props) {
             </button>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="font-bold text-[#1E0F38] text-base leading-snug truncate">{wine.name}</h2>
+                <h2 className="wine-label min-w-0 font-bold text-[#1E0F38] text-base leading-snug">{wine.name}</h2>
                 {typeBadge && (
                   <span className={`text-xs font-medium px-2 py-0.5 rounded-full shrink-0 ${typeBadge.cls}`}>{typeBadge.label}</span>
                 )}
@@ -287,7 +287,7 @@ export function WineDetailModal({ wine, onEdit, onDelete, onClose }: Props) {
                   <span className="text-xs font-medium bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full shrink-0">コスパ最高</span>
                 )}
               </div>
-              {wine.producer && <p className="text-xs text-[#8E75B8] mt-0.5 truncate">{wine.producer}</p>}
+              {wine.producer && <p className="wine-label text-xs text-[#8E75B8] mt-0.5">{wine.producer}</p>}
             </div>
           </div>
 
@@ -346,7 +346,7 @@ export function WineDetailModal({ wine, onEdit, onDelete, onClose }: Props) {
                 <p className="text-xs text-[#8E75B8] mb-1">品種</p>
                 <div className="flex flex-wrap gap-1.5">
                   {grapeVarieties.map((variety, i) => (
-                    <span key={i} className="text-xs bg-[#E8E2F4] text-[#634B99] px-2 py-0.5 rounded-full">{variety}</span>
+                    <span key={i} className="wine-label max-w-full text-xs bg-[#E8E2F4] text-[#634B99] px-2 py-0.5 rounded-full">{variety}</span>
                   ))}
                 </div>
               </div>
@@ -432,7 +432,7 @@ export function WineDetailModal({ wine, onEdit, onDelete, onClose }: Props) {
           onClick={() => setShowDeleteConfirm(false)}>
           <div className="w-full bg-white rounded-t-3xl p-6 space-y-3 max-w-lg mx-auto"
             onClick={(e) => e.stopPropagation()}>
-            <p className="font-semibold text-[#1E0F38] text-center">「{wine.name}」を削除しますか？</p>
+            <p className="font-semibold text-[#1E0F38] text-center">「<span className="wine-label">{wine.name}</span>」を削除しますか？</p>
             <button
               onClick={() => { onDelete(wine.id); setShowDeleteConfirm(false); onClose(); }}
               className="w-full py-3.5 bg-red-600 text-white rounded-2xl font-semibold text-sm"
@@ -532,7 +532,7 @@ function InfoItem({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <p className="text-xs text-[#8E75B8] mb-0.5">{label}</p>
-      <p className="text-base font-medium text-[#1E0F38]">{value}</p>
+      <p className="wine-label text-base font-medium text-[#1E0F38]">{value}</p>
     </div>
   );
 }

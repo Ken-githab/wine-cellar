@@ -6,6 +6,7 @@ import type { WineSaveStatus } from "@/app/hooks/useEvents";
 import { hasEventNoteContent } from "@/app/lib/event-notes";
 import { ExamTastingDetails } from "./ExamTastingDetails";
 import { PhotoUpload } from "./PhotoUpload";
+import { EventWineSummary } from "./EventWineSummary";
 
 const RATINGS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 const DETAIL_KEYS = Object.keys(DETAILED_RATING_LABELS) as (keyof DetailedRatings)[];
@@ -53,24 +54,17 @@ export function EventWineCard({ wine, eventDate, myNote, otherNotes, showOthers,
         <span className="shrink-0 w-9 h-9 rounded-full bg-[#F3EDFF] text-[#634B99] font-bold flex items-center justify-center">
           {wine.position}
         </span>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-bold text-[#1E0F38] leading-snug">
-            {wine.producer && !wine.name.startsWith(wine.producer) ? `${wine.producer} / ` : ""}
-            {wine.name}
-          </h3>
-          <p className="text-xs text-[#8A7CA8] mt-1">
-            {[wine.region, wine.grapeVariety.split("\n")[0], wine.price].filter(Boolean).join(" ／ ")}
-          </p>
-        </div>
-        {saveStatus === "unsent" ? (
-          <span className="shrink-0 text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 text-[11px] font-bold">
-            端末保存済み
-          </span>
-        ) : saveStatus === "saving" ? (
-          <span className="shrink-0 text-[#634B99] text-xs font-semibold">保存中…</span>
-        ) : recorded ? (
-          <span className="shrink-0 text-[#2E7D54] text-xs font-bold">保存済み</span>
-        ) : null}
+        <EventWineSummary wine={wine}>
+          {saveStatus === "unsent" ? (
+            <span className="shrink-0 text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 text-[11px] font-bold">
+              端末保存済み
+            </span>
+          ) : saveStatus === "saving" ? (
+            <span className="shrink-0 text-[#634B99] text-xs font-semibold">保存中…</span>
+          ) : recorded ? (
+            <span className="shrink-0 text-[#2E7D54] text-xs font-bold">保存済み</span>
+          ) : null}
+        </EventWineSummary>
       </header>
 
       <div
