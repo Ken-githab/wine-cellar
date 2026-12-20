@@ -18,6 +18,33 @@ interface Props {
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
+function EventHeading({ title, eventDate, venue }: Pick<EventDetail, "title" | "eventDate" | "venue">) {
+  // 2行で登録された会名は、前半を小見出し、後半を記事タイトルとして見せる。
+  const lines = title.trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const twoLines = lines.length === 2;
+  return (
+    <header className="space-y-2 text-center">
+      <h2 className="whitespace-pre-line text-balance [overflow-wrap:anywhere]">
+        {twoLines && (
+          <span className="mb-1.5 block text-[13px] font-medium tracking-[0.08em] text-(--c-main)">
+            {lines[0].replace(/^【(.+)】$/, "$1")}
+          </span>
+        )}
+        <span
+          className="block text-[clamp(1.125rem,5.65vw,1.625rem)] font-bold leading-[1.45] text-(--c-dark)"
+          style={{ fontFamily: 'Georgia, "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif' }}
+        >
+          {twoLines ? lines[1] : title}
+        </span>
+      </h2>
+      <p className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1 text-xs leading-relaxed text-[#695D7A]">
+        <time dateTime={eventDate} className="tracking-wider tabular-nums">{formatEventDate(eventDate)}</time>
+        {venue && <span className="[overflow-wrap:anywhere]">{venue}</span>}
+      </p>
+    </header>
+  );
+}
+
 export function EventRanking(props: Pick<EventDetail, "wines" | "myNotes">) {
   const ranking = personalRanking(props);
   if (!ranking.length) return null;
@@ -53,9 +80,8 @@ export function EventView({ user, onToast }: Props) {
   const [mode, setMode] = useState<"record" | "compare">("record");
   const {
     detail, isLoaded: detailLoaded, unsent, wineStatuses, saveNote, savePhotos,
-    saveGroupPhoto, flushNotes, renameEvent,
+    saveGroupPhoto, flushNotes,
   } = useEventDetail(openId, user?.id);
-  const [renaming, setRenaming] = useState<string | null>(null);
 
   if (!user) {
     return (
@@ -69,7 +95,7 @@ export function EventView({ user, onToast }: Props) {
     const recorded = detail.myNotes.filter((n) => hasEventNoteContent(n)).length;
     return (
       <div className="space-y-4">
-        <div className="flex items-center gap-3">
+        <div className="space-y-1">
           <button
             type="button"
             onClick={() => {
@@ -80,68 +106,24 @@ export function EventView({ user, onToast }: Props) {
               setOpenId(null);
               setMode("record");
             }}
-            className="text-sm text-[#634B99] font-semibold"
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-(--c-main)"
           >
-            ← 一覧
+            <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 3 5 8l5 5" />
+            </svg>
+            一覧
           </button>
-          {renaming === null ? (
-            <>
-              <h2 className="text-base font-bold text-[#1E0F38] flex-1 min-w-0 whitespace-pre-line break-words leading-snug">{detail.title}</h2>
-              {detail.isOwner && (
-                <button
-                  type="button"
-                  onClick={() => setRenaming(detail.title)}
-                  aria-label="ワイン会の名前を変える"
-                  className="shrink-0 text-xs text-[#634B99] font-semibold underline"
-                >
-                  名前を変える
-                </button>
-              )}
-            </>
-          ) : (
-            <form
-              className="flex-1 flex items-start gap-2"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const title = renaming.trim();
-                if (!title) return;
-                try {
-                  await renameEvent(title);
-                  await Promise.all([refresh(), refreshWines()]); // 一覧・検索結果にも反映
-                  setRenaming(null);
-                  onToast("名前を変えました", "success");
-                } catch (err) {
-                  onToast(err instanceof Error ? err.message : "変更できませんでした", "error");
-                }
-              }}
-            >
-              <textarea
-                value={renaming}
-                onChange={(e) => setRenaming(e.target.value)}
-                aria-label="ワイン会の名前（改行できます）"
-                rows={2}
-                autoFocus
-                className="flex-1 min-w-0 bg-white border-2 border-[#8E75B8] rounded-xl px-3 py-2 text-sm text-[#1E0F38] leading-snug resize-none focus:outline-none"
-              />
-              <div className="shrink-0 flex flex-col gap-1 pt-1">
-                <button type="submit" className="text-xs font-bold text-[#634B99]">保存</button>
-                <button type="button" onClick={() => setRenaming(null)} className="text-xs text-[#8A7CA8]">やめる</button>
-              </div>
-            </form>
-          )}
+          <EventHeading title={detail.title} eventDate={detail.eventDate} venue={detail.venue} />
         </div>
 
         <EventGroupPhoto key={detail.id} url={detail.groupPhotoUrl ?? null} onSave={saveGroupPhoto} />
         <EventRanking wines={detail.wines} myNotes={detail.myNotes} />
 
-        <div className="bg-white border-2 border-[#E8E2F4] rounded-2xl px-4 py-2.5 text-xs space-y-1">
-          <p className="text-[#8A7CA8]">
-            {formatEventDate(detail.eventDate)}{detail.venue && `　${detail.venue}`}
+        {detail.note && (
+          <p className="rounded-2xl border-2 border-(--c-pale) bg-white px-4 py-2.5 text-xs font-medium whitespace-pre-line text-(--c-dark)">
+            {detail.note}
           </p>
-          {detail.note && (
-            <p className="font-medium text-[#1E0F38] whitespace-pre-line">{detail.note}</p>
-          )}
-        </div>
+        )}
 
         <div className="flex items-center justify-between gap-3 bg-[#F3EDFF] rounded-2xl px-4 py-3">
           <p className="text-xs text-[#4B2E83]">
